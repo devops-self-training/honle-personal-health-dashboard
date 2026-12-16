@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Card, State } from "../components/Card";
+import { AiHealthReview } from "../components/AiHealthReview";
 import { RangePicker } from "../components/RangePicker";
 import { TrendLine } from "../components/charts/TrendLine";
 import { isoDaysAgo } from "../lib/format";
@@ -15,6 +16,7 @@ export function Health() {
         <h1>Daily health</h1>
         <RangePicker days={days} onChange={setDays} />
       </div>
+      <AiHealthReview days={days} />
       <State loading={loading && !data} error={error} empty={data?.length === 0} />
       {data && data.length > 0 && (
         <div className="grid-2">

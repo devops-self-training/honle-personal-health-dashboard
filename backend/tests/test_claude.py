@@ -100,3 +100,58 @@ def test_mcp_save_review(db):
         assert res.get("isError")
         detail = rpc(c, "tools/call", {"name": "get_activity", "arguments": {"activity_id": act_id}})["result"]
         assert "Solid run." in detail["content"][0]["text"] and '"source": "claude"' in detail["content"][0]["text"]
+
+
+def test_workers_ai_reviews(authed, db, monkeypatch):
+    from app import workers_ai
+    from app.config import get_settings
+
+    act_id = seed(db)
+    assert authed.get("/api/claude/ai").json() == {"enabled": False, "model": None}
+    assert authed.post(f"/api/claude/activity/{act_id}/ai-review").status_code == 502
+
+    monkeypatch.setenv("CF_ACCOUNT_ID", "acct123")
+    monkeypatch.setenv("CF_API_TOKEN", "test-token")
+    get_settings.cache_clear()
+    sent = []
+
+    def fake_post(url, json, timeout, headers):
+        sent.append((url, json, headers))
+        import httpx
+
+        return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": "  Solid easy run.  "}}]})
+
+    monkeypatch.setattr(workers_ai.httpx, "post", fake_post)
+    assert authed.get("/api/claude/ai").json() == {"enabled": True, "model": "@cf/zai-org/glm-4.7-flash"}
+
+    r = authed.post(f"/api/claude/activity/{act_id}/ai-review").json()
+    assert r["text"] == "Solid easy run." and r["source"] == "workers_ai"
+    assert sent[0][0] == "https://api.cloudflare.com/client/v4/accounts/acct123/ai/v1/chat/completions"
+    assert sent[0][1]["model"] == "@cf/zai-org/glm-4.7-flash"
+    assert "Splits per km" in sent[0][1]["messages"][0]["content"]
+    assert sent[0][2] == {"Authorization": "Bearer test-token"}
+    assert authed.get(f"/api/claude/activity/{act_id}/reviews").json()[0]["source"] == "workers_ai"
+
+    ov = authed.post("/api/claude/overview/ai-review?days=14").json()
+    assert ov["text"] == "Solid easy run." and "Daily data" in sent[1][1]["messages"][0]["content"]
+    assert authed.post("/api/claude/activity/999/ai-review").status_code == 404
+
+    import httpx
+
+    monkeypatch.setattr(
+        workers_ai.httpx, "post", lambda *a, **k: httpx.Response(429, json={"success": False, "errors": [{"code": 3036, "message": "daily free allocation used"}]})
+    )
+    detail = authed.post("/api/claude/overview/ai-review").json()["detail"]
+    assert "429" in detail and "daily free allocation used" in detail
+
+    monkeypatch.setattr(workers_ai.httpx, "post", lambda *a, **k: httpx.Response(200, json={"choices": [{"message": {"content": None}}]}))
+    assert "empty answer" in authed.post("/api/claude/overview/ai-review").json()["detail"]
+
+    monkeypatch.setattr(workers_ai.httpx, "post", lambda *a, **k: httpx_error())
+    assert "Could not reach Workers AI" in authed.post("/api/claude/overview/ai-review").json()["detail"]
+
+
+def httpx_error():
+    import httpx
+
+    raise httpx.ConnectError("refused")

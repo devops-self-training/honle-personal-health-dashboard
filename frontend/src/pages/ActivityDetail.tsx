@@ -4,6 +4,7 @@ import { Chart, axisStyle } from "../components/Chart";
 import { ActivityReviews } from "../components/ActivityReviews";
 import { CopyForClaude } from "../components/CopyForClaude";
 import { StatTile } from "../components/StatTile";
+import { PaceChart } from "../components/charts/PaceChart";
 import { RouteMap } from "../components/charts/RouteMap";
 import { fmt } from "../lib/format";
 import type { Activity } from "../lib/types";
@@ -54,21 +55,14 @@ export function ActivityDetail() {
         </Card>
       )}
       <div className="grid-2">
-        {(hasHr || hasSpeed) && (
-          <Card title="Heart rate and pace">
+        {hasSpeed && <PaceChart samples={a.samples} distanceM={a.distance_m} activityType={a.activity_type} avgSpeedMps={a.avg_speed_mps} />}
+        {hasHr && (
+          <Card title="Heart rate">
             <Chart
               option={(c) => ({
-                legend: { top: 0, textStyle: { color: c.muted } },
-                grid: { left: 44, right: 52, top: 32, bottom: 28 },
                 xAxis: { type: "value", name: "min", nameTextStyle: { color: c.muted }, ...axisStyle(c), splitLine: { show: false } },
-                yAxis: [
-                  { type: "value", name: "bpm", scale: true, nameTextStyle: { color: c.muted }, ...axisStyle(c) },
-                  { type: "value", name: "km/h", scale: true, nameTextStyle: { color: c.muted }, ...axisStyle(c), splitLine: { show: false } },
-                ],
-                series: [
-                  { name: "HR", type: "line", showSymbol: false, data: a.samples.map((s) => [minutes(s.t), s.hr]) },
-                  { name: "Speed", type: "line", yAxisIndex: 1, showSymbol: false, data: a.samples.map((s) => [minutes(s.t), s.speed != null ? +(s.speed * 3.6).toFixed(1) : null]) },
-                ],
+                yAxis: { type: "value", name: "bpm", scale: true, nameTextStyle: { color: c.muted }, ...axisStyle(c) },
+                series: [{ name: "HR", type: "line", showSymbol: false, color: c.series[1], data: a.samples.map((s) => [minutes(s.t), s.hr]) }],
               })}
             />
           </Card>

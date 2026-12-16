@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import claude_data
+from app import claude_data, workers_ai
 from app.auth import require_user
 from app.config import get_settings
 from app.api.common import row
@@ -33,6 +33,35 @@ def connector():
     if not s.mcp_secret:
         return {"enabled": False, "url": None}
     return {"enabled": True, "url": f"{s.public_base_url.rstrip('/')}/mcp/{s.mcp_secret}/"}
+
+
+@router.get("/ai")
+def ai_status():
+    on = workers_ai.enabled()
+    return {"enabled": on, "model": get_settings().cf_ai_model if on else None}
+
+
+def _ai(prompt: str) -> str:
+    try:
+        return workers_ai.chat(prompt)
+    except workers_ai.WorkersAIError as exc:
+        raise HTTPException(502, str(exc)) from None
+
+
+@router.post("/activity/{activity_id}/ai-review")
+def ai_activity_review(activity_id: int, db: Session = Depends(get_db)):
+    """Ask Workers AI to review one workout and save the answer as a review."""
+    prompt = claude_data.activity_prompt(db, activity_id)
+    if prompt is None:
+        raise HTTPException(404)
+    text = _ai(prompt)[: claude_data.MAX_REVIEW_CHARS]
+    return row(claude_data.save_review(db, activity_id, text, "workers_ai"))
+
+
+@router.post("/overview/ai-review")
+def ai_overview_review(days: int = Query(30, ge=7, le=365), db: Session = Depends(get_db)):
+    """Ask Workers AI to review health, sleep and training for the period. Not stored."""
+    return {"text": _ai(claude_data.overview_prompt(db, days)), "model": get_settings().cf_ai_model, "days": days}
 
 
 class ReviewIn(BaseModel):

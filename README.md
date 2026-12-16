@@ -87,6 +87,8 @@ Both options use your own claude.ai login. The app holds no Anthropic API key an
 **Saving reviews:** each activity page has a **Reviews** section. Paste Claude's answer there, or ask Claude in a connector chat to "save this review". Saved reviews are stored with the activity, and Claude sees the latest 3 the next time it reviews that activity.
   Access control is the secret URL. Anyone who has it can read your health data, so keep it private. To revoke it, change `MCP_SECRET` and restart.
 
+**Reviews with Cloudflare Workers AI (optional):** set `CF_ACCOUNT_ID` and `CF_API_TOKEN` in `.env` and restart the API. Create the token in the Cloudflare dashboard under My Profile > API Tokens with the "Workers AI" template, or as a custom token with Workers AI Read and Edit. Activity pages then get a **Review with Workers AI** button, which saves the answer as a review. The Health and Sleep pages get a review of the selected range. The reviews use the same prompts as "Copy for Claude", and that data is sent to Cloudflare for inference. `CF_AI_MODEL` picks the model (default `@cf/zai-org/glm-4.7-flash`; see the [model catalog](https://developers.cloudflare.com/workers-ai/models/)).
+
 ## Data notes
 
 - The heart-rate weekday/hour heatmap, HRV, VO2 max and body composition charts need the personal token sync or the official API. File import does not fill them.

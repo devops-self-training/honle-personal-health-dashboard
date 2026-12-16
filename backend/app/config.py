@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     # Empty disables the connector. Generate with `python -m app.genkeys`.
     mcp_secret: str = ""
 
+    # Optional LLM reviews through Cloudflare Workers AI. Off unless both are set.
+    # Token: "Workers AI" template, or a custom token with Workers AI Read and Edit.
+    cf_account_id: str = ""
+    cf_api_token: str = ""
+    # Model catalog: https://developers.cloudflare.com/workers-ai/models/
+    cf_ai_model: str = "@cf/zai-org/glm-4.7-flash"
+    # Output budget; reasoning models spend part of it thinking before the answer.
+    cf_ai_max_tokens: int = 4096
+    cf_ai_timeout_s: float = 120
+
     upload_dir: str = "/data/uploads"
 
 

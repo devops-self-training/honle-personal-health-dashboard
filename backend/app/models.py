@@ -74,7 +74,7 @@ class ActivityReview(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     activity_id: Mapped[int] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"), index=True)
     text: Mapped[str] = mapped_column(Text)
-    source: Mapped[str] = mapped_column(String(16), default="pasted")  # pasted | claude
+    source: Mapped[str] = mapped_column(String(16), default="pasted")  # pasted | claude | ollama | workers_ai
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

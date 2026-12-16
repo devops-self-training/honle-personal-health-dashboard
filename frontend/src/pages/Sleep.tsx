@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Card, State } from "../components/Card";
 import { Chart, axisStyle } from "../components/Chart";
+import { AiHealthReview } from "../components/AiHealthReview";
 import { RangePicker } from "../components/RangePicker";
 import { StatTile } from "../components/StatTile";
 import { TrendLine } from "../components/charts/TrendLine";
@@ -50,6 +51,7 @@ export function Sleep() {
         <h1>Sleep</h1>
         <RangePicker days={days} onChange={setDays} />
       </div>
+      <AiHealthReview days={days} title="Sleep and recovery review (Workers AI)" />
 
       <Card title="Recommendations">
         <State loading={insights.loading && !insights.data} error={insights.error} />
