@@ -129,11 +129,22 @@ def test_workers_ai_reviews(authed, db, monkeypatch):
     assert sent[0][0] == "https://api.cloudflare.com/client/v4/accounts/acct123/ai/v1/chat/completions"
     assert sent[0][1]["model"] == "@cf/zai-org/glm-4.7-flash"
     assert "Splits per km" in sent[0][1]["messages"][0]["content"]
+    assert sent[0][1]["messages"][0]["content"].endswith(claude_data.AI_ACTIVITY_FORMAT)
     assert sent[0][2] == {"Authorization": "Bearer test-token"}
     assert authed.get(f"/api/claude/activity/{act_id}/reviews").json()[0]["source"] == "workers_ai"
 
     ov = authed.post("/api/claude/overview/ai-review?days=14").json()
     assert ov["text"] == "Solid easy run." and "Daily data" in sent[1][1]["messages"][0]["content"]
+    assert ov["kind"] == "health" and ov["days"] == 14 and ov["model"] == "@cf/zai-org/glm-4.7-flash"
+    sleep = authed.post("/api/claude/overview/ai-review?days=30&kind=sleep").json()
+    assert sleep["kind"] == "sleep"
+    assert authed.post("/api/claude/overview/ai-review?kind=other").status_code == 422
+    assert [r["id"] for r in authed.get("/api/claude/overview/reviews").json()] == [ov["id"]]
+    assert [r["id"] for r in authed.get("/api/claude/overview/reviews?kind=sleep").json()] == [sleep["id"]]
+    assert authed.delete(f"/api/claude/overview/reviews/{sleep['id']}").json() == {"ok": True}
+    assert authed.get("/api/claude/overview/reviews?kind=sleep").json() == []
+    assert authed.delete(f"/api/claude/overview/reviews/{sleep['id']}").status_code == 404
+    assert sent[1][1]["messages"][0]["content"].endswith(claude_data.AI_OVERVIEW_FORMAT)
     assert authed.post("/api/claude/activity/999/ai-review").status_code == 404
 
     import httpx

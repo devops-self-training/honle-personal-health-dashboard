@@ -48,11 +48,20 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./backups:/backups
+    # Waits for Postgres (depends_on is skipped when Docker itself restarts containers),
+    # keeps a dump only if pg_dump succeeded and wrote data, and retries in 5 min on failure.
     entrypoint: >
-      sh -c 'while true; do
-        pg_dump -h db -U garmin garmin | gzip > /backups/garmin-$$(date +%F).sql.gz;
-        find /backups -name "garmin-*.sql.gz" -mtime +14 -delete;
-        sleep 86400;
+      sh -c 'set -o pipefail; while true; do
+        until pg_isready -q -h db -U garmin; do sleep 5; done;
+        f=/backups/garmin-$$(date +%F).sql.gz;
+        if pg_dump -h db -U garmin garmin | gzip > $$f.tmp && [ "$$(gzip -dc $$f.tmp | head -c 1 | wc -c)" -eq 1 ]; then
+          mv $$f.tmp $$f; echo "backup ok: $$f";
+          find /backups -name "garmin-*.sql.gz" -mtime +14 -delete;
+          sleep 86400;
+        else
+          rm -f $$f.tmp; echo "backup failed, retrying in 5 min" >&2;
+          sleep 300;
+        fi;
       done'
     depends_on:
       db:

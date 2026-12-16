@@ -78,6 +78,20 @@ class ActivityReview(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class HealthReview(Base):
+    """A saved review of a period of health data: the Health page ("health") or the Sleep page ("sleep")."""
+
+    __tablename__ = "health_review"
+    __table_args__ = (Index("ix_health_review_kind_created_at", "kind", "created_at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # health | sleep
+    days: Mapped[int] = mapped_column(Integer)
+    model: Mapped[str | None] = mapped_column(String(128))
+    source: Mapped[str] = mapped_column(String(16), default="workers_ai")
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class ActivitySample(Base):
     __tablename__ = "activity_sample"
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)

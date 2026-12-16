@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { fmt } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import { useAi } from "../lib/useAi";
+import { Markdown } from "./Markdown";
 import { Card, State } from "./Card";
 
 type Review = { id: number; text: string; source: "pasted" | "claude" | "ollama" | "workers_ai"; created_at: string };
@@ -62,7 +63,7 @@ export function ActivityReviews({ activityId }: { activityId: number }) {
               Delete
             </button>
           </header>
-          <div className="review-text">{r.text}</div>
+          <div className="review-text"><Markdown text={r.text} /></div>
         </article>
       ))}
       <textarea

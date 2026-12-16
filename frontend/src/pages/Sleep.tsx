@@ -51,7 +51,7 @@ export function Sleep() {
         <h1>Sleep</h1>
         <RangePicker days={days} onChange={setDays} />
       </div>
-      <AiHealthReview days={days} title="Sleep and recovery review (Workers AI)" />
+      <AiHealthReview days={days} kind="sleep" title="Sleep and recovery review (Workers AI)" />
 
       <Card title="Recommendations">
         <State loading={insights.loading && !insights.data} error={insights.error} />

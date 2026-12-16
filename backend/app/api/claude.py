@@ -1,5 +1,7 @@
 """Help reviewing data in claude.ai: copyable prompts and the connector URL."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -9,7 +11,7 @@ from app.auth import require_user
 from app.config import get_settings
 from app.api.common import row
 from app.db import get_db
-from app.models import ActivityReview
+from app.models import ActivityReview, HealthReview
 
 router = APIRouter(prefix="/api/claude", dependencies=[Depends(require_user)])
 
@@ -54,14 +56,38 @@ def ai_activity_review(activity_id: int, db: Session = Depends(get_db)):
     prompt = claude_data.activity_prompt(db, activity_id)
     if prompt is None:
         raise HTTPException(404)
-    text = _ai(prompt)[: claude_data.MAX_REVIEW_CHARS]
+    text = _ai(prompt + claude_data.AI_ACTIVITY_FORMAT)[: claude_data.MAX_REVIEW_CHARS]
     return row(claude_data.save_review(db, activity_id, text, "workers_ai"))
 
 
+ReviewKind = Literal["health", "sleep"]
+
+
 @router.post("/overview/ai-review")
-def ai_overview_review(days: int = Query(30, ge=7, le=365), db: Session = Depends(get_db)):
-    """Ask Workers AI to review health, sleep and training for the period. Not stored."""
-    return {"text": _ai(claude_data.overview_prompt(db, days)), "model": get_settings().cf_ai_model, "days": days}
+def ai_overview_review(days: int = Query(30, ge=7, le=365), kind: ReviewKind = "health", db: Session = Depends(get_db)):
+    """Ask Workers AI to review health, sleep and training for the period, and save the answer."""
+    text = _ai(claude_data.overview_prompt(db, days) + claude_data.AI_OVERVIEW_FORMAT)[: claude_data.MAX_REVIEW_CHARS]
+    review = HealthReview(kind=kind, days=days, model=get_settings().cf_ai_model, source="workers_ai", text=text)
+    db.add(review)
+    db.commit()
+    return row(review)
+
+
+@router.get("/overview/reviews")
+def list_health_reviews(kind: ReviewKind = "health", limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)):
+    """Saved health or sleep reviews, newest first."""
+    rows = db.query(HealthReview).filter(HealthReview.kind == kind).order_by(HealthReview.id.desc()).limit(limit)
+    return [row(r) for r in rows]
+
+
+@router.delete("/overview/reviews/{review_id}")
+def delete_health_review(review_id: int, db: Session = Depends(get_db)):
+    review = db.get(HealthReview, review_id)
+    if not review:
+        raise HTTPException(404)
+    db.delete(review)
+    db.commit()
+    return {"ok": True}
 
 
 class ReviewIn(BaseModel):

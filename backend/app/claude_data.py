@@ -262,6 +262,43 @@ Cover: recovery trend (resting HR, HRV, Body Battery), sleep (duration, score, c
 Give the 3 most important observations and 3 concrete actions for the next 1-2 weeks. Use the numbers; say when data is missing. This is not medical advice; flag anything worth checking with a doctor."""
 
 
+# Extra layout rules for in-app reviews (Workers AI), so answers are short and scannable on screen.
+AI_ACTIVITY_FORMAT = """
+## Answer format
+Write Markdown in exactly this layout, with no intro or closing lines:
+
+**Verdict:** one sentence on how the session went.
+
+### Pacing
+### Heart rate
+### Readiness
+(under each heading: 1-3 bullets, each under 20 words)
+
+### Next sessions
+1. to 3. numbered, concrete actions, each under 20 words.
+
+Bold the key numbers (for example **6:59/km**, **170 bpm**). No tables. Under 200 words in total."""
+
+AI_OVERVIEW_FORMAT = """
+## Answer format
+Write Markdown in exactly this layout, with no intro or closing lines:
+
+**Verdict:** one sentence on the overall trend.
+
+### Sleep
+### Recovery
+### Training
+(under each heading: 1-3 bullets, each under 20 words)
+
+### Next 1-2 weeks
+1. to 3. numbered, concrete actions, each under 20 words.
+
+### Check with a doctor
+Only if something is worth checking; otherwise leave this section out.
+
+Bold the key numbers (for example **5.6 h**, **HRV 52 ms**). No tables. Under 300 words in total."""
+
+
 def _md_table(rows: list[dict], columns: list[str]) -> str:
     if not rows:
         return "_none_"
