@@ -1,0 +1,91 @@
+"""Single place that writes Garmin data into the database.
+
+Both ingest paths (official API webhooks and FIT/export uploads) convert their
+input into the plain-dict shapes below and call these functions. Upserts only
+overwrite fields that are not None, so partial records from different sources
+merge instead of erasing each other.
+"""
+
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.models import Activity, ActivitySample, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
+
+
+def utc_from_epoch(seconds: float | int | None) -> datetime | None:
+    if seconds is None:
+        return None
+    return datetime.fromtimestamp(seconds, tz=timezone.utc).replace(tzinfo=None)
+
+
+def _apply(obj: Any, values: dict[str, Any]) -> None:
+    for key, value in values.items():
+        if value is not None:
+            setattr(obj, key, value)
+
+
+def _upsert(db: Session, model: type, pk: Any, values: dict[str, Any]):
+    obj = db.get(model, pk)
+    if obj is None:
+        pk_name = model.__mapper__.primary_key[0].key
+        obj = model(**{pk_name: pk})
+        db.add(obj)
+    _apply(obj, values)
+    return obj
+
+
+def upsert_daily(db: Session, day: date, **values: Any) -> DailySummary:
+    return _upsert(db, DailySummary, day, values)
+
+
+def upsert_sleep(db: Session, day: date, **values: Any) -> Sleep:
+    return _upsert(db, Sleep, day, values)
+
+
+def upsert_hrv(db: Session, day: date, **values: Any) -> Hrv:
+    return _upsert(db, Hrv, day, values)
+
+
+def upsert_body_comp(db: Session, measured_at: datetime, **values: Any) -> BodyComp:
+    return _upsert(db, BodyComp, measured_at, values)
+
+
+def upsert_user_metrics(db: Session, day: date, **values: Any) -> UserMetrics:
+    return _upsert(db, UserMetrics, day, values)
+
+
+def set_hr_hourly(db: Session, samples_local: Iterable[tuple[datetime, float]]) -> None:
+    """Replace hourly HR aggregates for every hour touched by `samples_local`.
+
+    Garmin re-sends the full day on each sync, so hours are replaced, not added.
+    """
+    buckets: dict[datetime, list[float]] = {}
+    for ts, bpm in samples_local:
+        if bpm is None or bpm <= 0:
+            continue
+        buckets.setdefault(ts.replace(minute=0, second=0, microsecond=0), []).append(float(bpm))
+    for hour, values in buckets.items():
+        _upsert(db, HrHourly, hour, {"hr_sum": sum(values), "hr_count": len(values), "hr_max": max(values)})
+
+
+def upsert_activity(db: Session, start_time: datetime, samples: list[dict] | None = None, **values: Any) -> Activity:
+    """Insert or merge an activity keyed by UTC start time.
+
+    `samples` replaces existing samples only when the new set is larger, so a
+    detailed FIT import is not overwritten by a sparser API payload.
+    """
+    act = db.query(Activity).filter(Activity.start_time == start_time).one_or_none()
+    if act is None:
+        act = Activity(start_time=start_time)
+        db.add(act)
+    _apply(act, values)
+    if samples and len(samples) > len(act.samples):
+        act.samples = [ActivitySample(**s) for s in samples]
+    return act
+
+
+def local_day(utc: datetime, tz_offset_s: int) -> date:
+    return (utc + timedelta(seconds=tz_offset_s)).date()

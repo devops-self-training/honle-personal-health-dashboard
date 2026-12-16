@@ -1,0 +1,227 @@
+"""Import FIT activity files and Garmin "Export your data" zip archives.
+
+This path works without official API access. Supported inputs:
+- `.fit` activity files (session + GPS/HR records).
+- Garmin account export `.zip`: nested activity FIT zips, `*sleepData*.json`
+  and `UDSFile*.json` daily summaries. Other export files are skipped.
+"""
+
+import io
+import json
+import logging
+import zipfile
+from datetime import date, datetime, timedelta, timezone
+from pathlib import PurePosixPath
+from typing import IO
+
+import fitdecode
+from sqlalchemy.orm import Session
+
+from app.ingest import normalize as n
+
+log = logging.getLogger(__name__)
+
+SEMICIRCLE_TO_DEG = 180 / 2**31
+
+
+def _naive_utc(value) -> datetime | None:
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
+
+
+def _get(msg, *names):
+    for name in names:
+        if msg.has_field(name):
+            value = msg.get_value(name)
+            if value is not None:
+                return value
+    return None
+
+
+def _deg(value):
+    return value * SEMICIRCLE_TO_DEG if isinstance(value, int) else value
+
+
+def import_fit(db: Session, fileobj: IO[bytes]) -> bool:
+    """Import one FIT activity file. Returns False if the file has no activity session."""
+    session = None
+    tz_offset = 0
+    records: list[dict] = []
+    with fitdecode.FitReader(fileobj, check_crc=fitdecode.CrcCheck.WARN) as fit:
+        for frame in fit:
+            if not isinstance(frame, fitdecode.FitDataMessage):
+                continue
+            if frame.name == "session" and session is None:
+                session = frame
+            elif frame.name == "activity":
+                ts, local = _get(frame, "timestamp"), _get(frame, "local_timestamp")
+                if isinstance(ts, datetime) and local is not None:
+                    local_dt = local if isinstance(local, datetime) else datetime(1989, 12, 31) + timedelta(seconds=int(local))
+                    tz_offset = round((local_dt.replace(tzinfo=None) - _naive_utc(ts)).total_seconds() / 900) * 900
+            elif frame.name == "record":
+                ts = _naive_utc(_get(frame, "timestamp"))
+                if ts is None:
+                    continue
+                records.append(
+                    dict(
+                        ts=ts,
+                        lat=_deg(_get(frame, "position_lat")),
+                        lon=_deg(_get(frame, "position_long")),
+                        hr=_get(frame, "heart_rate"),
+                        speed_mps=_get(frame, "enhanced_speed", "speed"),
+                        cadence=_get(frame, "cadence"),
+                        altitude_m=_get(frame, "enhanced_altitude", "altitude"),
+                    )
+                )
+    if session is None:
+        return False
+    start = _naive_utc(_get(session, "start_time"))
+    if start is None:
+        return False
+    sport = _get(session, "sport")
+    n.upsert_activity(
+        db,
+        start,
+        samples=records,
+        activity_type=str(sport).lower() if sport is not None else "other",
+        tz_offset_s=tz_offset,
+        duration_s=_get(session, "total_timer_time", "total_elapsed_time"),
+        distance_m=_get(session, "total_distance"),
+        elevation_gain_m=_get(session, "total_ascent"),
+        avg_hr=_get(session, "avg_heart_rate"),
+        max_hr=_get(session, "max_heart_rate"),
+        avg_speed_mps=_get(session, "enhanced_avg_speed", "avg_speed"),
+        calories=_get(session, "total_calories"),
+        training_effect=_get(session, "total_training_effect"),
+        source="fit",
+    )
+    return True
+
+
+def _cal_date(value) -> date | None:
+    if isinstance(value, dict):
+        value = value.get("date")
+    if not value:
+        return None
+    return date.fromisoformat(str(value)[:10])
+
+
+def _parse_ts(value) -> datetime | None:
+    if not value:
+        return None
+    if isinstance(value, (int, float)):  # epoch millis
+        return n.utc_from_epoch(value / 1000)
+    return datetime.fromisoformat(str(value).replace("Z", "")[:19])
+
+
+def import_uds(db: Session, rows: list[dict]) -> dict[date, int]:
+    """Daily summaries from the export (`UDSFile*.json`) or the live Garmin Connect
+    `usersummary` endpoint, which use mostly the same field names.
+    Returns day -> tz offset for sleep import."""
+    offsets: dict[date, int] = {}
+    for row in rows:
+        day = _cal_date(row.get("calendarDate"))
+        if not day:
+            continue
+        gmt, local = _parse_ts(row.get("wellnessStartTimeGmt")), _parse_ts(row.get("wellnessStartTimeLocal"))
+        if gmt and local:
+            offsets[day] = int((local - gmt).total_seconds())
+        stress = next(
+            (a.get("averageStressLevel") for a in (row.get("allDayStress") or {}).get("aggregatorList", []) if a.get("type") == "TOTAL"),
+            row.get("averageStressLevel"),
+        )
+        bb = {s.get("bodyBatteryStatType"): s.get("statsValue") for s in (row.get("bodyBattery") or {}).get("bodyBatteryStatList", [])}
+        bb.setdefault("HIGHEST", row.get("bodyBatteryHighestValue"))
+        bb.setdefault("LOWEST", row.get("bodyBatteryLowestValue"))
+        moderate, vigorous = row.get("moderateIntensityMinutes"), row.get("vigorousIntensityMinutes")
+        n.upsert_daily(
+            db,
+            day,
+            steps=row.get("totalSteps"),
+            resting_hr=row.get("restingHeartRate"),
+            calories=row.get("totalKilocalories"),
+            active_calories=row.get("activeKilocalories"),
+            distance_m=row.get("totalDistanceMeters"),
+            stress_avg=stress if stress is not None and stress >= 0 else None,
+            body_battery_high=bb.get("HIGHEST"),
+            body_battery_low=bb.get("LOWEST"),
+            intensity_minutes=(moderate or 0) + 2 * (vigorous or 0) if moderate is not None or vigorous is not None else None,
+        )
+    return offsets
+
+
+def import_sleep(db: Session, rows: list[dict], offsets: dict[date, int]) -> None:
+    """Sleep from the export (`*sleepData*.json`) or the live `dailySleepData` DTO."""
+    for row in rows:
+        day = _cal_date(row.get("calendarDate"))
+        start, end = _parse_ts(row.get("sleepStartTimestampGMT")), _parse_ts(row.get("sleepEndTimestampGMT"))
+        if not day or not start or not end:
+            continue
+        scores = row.get("sleepScores") or {}
+        score = scores.get("overallScore")
+        if score is None and isinstance(scores.get("overall"), dict):
+            score = scores["overall"].get("value")
+        spo2 = row.get("spo2SleepSummary") or {}
+        awake = row.get("awakeSleepSeconds") or 0
+        n.upsert_sleep(
+            db,
+            day,
+            start_time=start,
+            end_time=end,
+            tz_offset_s=offsets.get(day, 0),
+            duration_s=row.get("sleepTimeSeconds") or (end - start).total_seconds() - awake,
+            deep_s=row.get("deepSleepSeconds"),
+            light_s=row.get("lightSleepSeconds"),
+            rem_s=row.get("remSleepSeconds"),
+            awake_s=row.get("awakeSleepSeconds"),
+            score=score,
+            avg_spo2=spo2.get("averageSPO2") or row.get("averageSpO2Value"),
+            avg_respiration=row.get("averageRespiration") or row.get("averageRespirationValue"),
+        )
+
+
+def import_zip(db: Session, fileobj: IO[bytes], stats: dict | None = None) -> dict:
+    stats = stats if stats is not None else {"activities": 0, "days": 0, "sleeps": 0}
+    uds_rows: list[dict] = []
+    sleep_rows: list[dict] = []
+    with zipfile.ZipFile(fileobj) as zf:
+        for info in zf.infolist():
+            name = PurePosixPath(info.filename).name
+            lower = name.lower()
+            if info.is_dir() or name.startswith("."):
+                continue
+            if lower.endswith(".fit"):
+                try:
+                    with zf.open(info) as fh:
+                        if import_fit(db, io.BytesIO(fh.read())):
+                            stats["activities"] += 1
+                            db.commit()
+                except Exception:
+                    db.rollback()
+                    log.warning("skipping unreadable FIT %s", info.filename, exc_info=True)
+            elif lower.endswith(".zip"):
+                with zf.open(info) as fh:
+                    import_zip(db, io.BytesIO(fh.read()), stats)
+            elif lower.endswith(".json") and ("udsfile" in lower or "sleepdata" in lower):
+                with zf.open(info) as fh:
+                    data = json.load(fh)
+                rows = data if isinstance(data, list) else [data]
+                (uds_rows if "udsfile" in lower else sleep_rows).extend(r for r in rows if isinstance(r, dict))
+    offsets = import_uds(db, uds_rows)
+    import_sleep(db, sleep_rows, offsets)
+    db.commit()
+    stats["days"] += len(offsets) or len(uds_rows)
+    stats["sleeps"] += len(sleep_rows)
+    return stats
+
+
+def import_file(db: Session, path: str) -> dict:
+    with open(path, "rb") as fh:
+        if path.lower().endswith(".zip"):
+            return import_zip(db, fh)
+        ok = import_fit(db, fh)
+        db.commit()
+        return {"activities": int(ok), "days": 0, "sleeps": 0}

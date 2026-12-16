@@ -1,0 +1,210 @@
+"""Settings, file import, jobs and Garmin connection management."""
+
+import os
+import shutil
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app import user_settings
+from app.api.common import row
+from app.auth import require_user
+from app.config import get_settings
+from app.db import SessionLocal, get_db
+from app.garmin import oauth, personal
+from app.garmin.backfill import BACKFILL_TYPES, run_backfill
+from app.garmin.mapping import HANDLERS
+from app.garmin.webhooks import process_payload
+from app.ingest.fit import import_file
+from app.models import Job, RawPayload
+
+router = APIRouter(dependencies=[Depends(require_user)])
+
+ALLOWED_UPLOADS = (".fit", ".zip")
+
+
+@router.get("/api/settings")
+def get_user_settings(db: Session = Depends(get_db)):
+    return user_settings.get_all(db)
+
+
+@router.put("/api/settings")
+def put_user_settings(values: dict[str, float], db: Session = Depends(get_db)):
+    try:
+        return user_settings.update(db, values)
+    except KeyError as exc:
+        raise HTTPException(400, f"unknown setting {exc}") from None
+
+
+def _run_import(job_id: int, path: str) -> None:
+    db = SessionLocal()
+    job = db.get(Job, job_id)
+    try:
+        job.status = "running"
+        db.commit()
+        stats = import_file(db, path)
+        job.status = "done"
+        job.detail = f"{stats['activities']} activities, {stats['days']} days, {stats['sleeps']} sleeps"
+    except Exception as exc:
+        db.rollback()
+        job = db.get(Job, job_id)
+        job.status, job.detail = "error", repr(exc)[:2000]
+    finally:
+        db.commit()
+        db.close()
+        Path(path).unlink(missing_ok=True)
+
+
+@router.post("/api/import")
+def upload(file: UploadFile, background: BackgroundTasks, db: Session = Depends(get_db)):
+    name = os.path.basename(file.filename or "")
+    if not name.lower().endswith(ALLOWED_UPLOADS):
+        raise HTTPException(400, "Upload a .fit file or a Garmin export .zip")
+    upload_dir = Path(get_settings().upload_dir)
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    dest = upload_dir / f"{uuid.uuid4().hex}{Path(name).suffix.lower()}"
+    with dest.open("wb") as out:
+        shutil.copyfileobj(file.file, out)
+    job = Job(kind="import", detail=name)
+    db.add(job)
+    db.commit()
+    background.add_task(_run_import, job.id, str(dest))
+    return row(job)
+
+
+@router.get("/api/jobs")
+def jobs(db: Session = Depends(get_db)):
+    return [row(j) for j in db.query(Job).order_by(Job.id.desc()).limit(20)]
+
+
+@router.get("/api/garmin/status")
+def garmin_status(db: Session = Depends(get_db)):
+    s = get_settings()
+    account = oauth.get_account(db)
+    db.commit()
+    base = s.public_base_url.rstrip("/")
+    counts = dict(db.query(RawPayload.summary_type, func.count()).group_by(RawPayload.summary_type).all())
+    errors = db.query(func.count()).select_from(RawPayload).filter(RawPayload.error.isnot(None)).scalar()
+    webhook_types = [*HANDLERS, "deregistrations", "userPermissionsChange"]
+    return {
+        "configured": bool(s.garmin_client_id and s.garmin_client_secret),
+        "connected": account.connected,
+        "garmin_user_id": account.garmin_user_id,
+        "permissions": account.permissions,
+        "redirect_uri": oauth.redirect_uri(),
+        "webhooks": {t: f"{base}/garmin/push/{s.webhook_secret}/{t}" for t in webhook_types} if s.webhook_secret else {},
+        "payload_counts": counts,
+        "payload_errors": errors,
+        "backfill_types": BACKFILL_TYPES,
+    }
+
+
+@router.post("/api/garmin/connect")
+def garmin_connect(db: Session = Depends(get_db)):
+    try:
+        return {"url": oauth.start_connect(db)}
+    except RuntimeError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.get("/garmin/callback")
+def garmin_callback(code: str | None = None, state: str | None = None, error: str | None = None, db: Session = Depends(get_db)):
+    if error or not code or not state:
+        return RedirectResponse(f"/settings?garmin=error&reason={error or 'missing_code'}")
+    try:
+        oauth.finish_connect(db, code, state)
+    except PermissionError:
+        return RedirectResponse("/settings?garmin=error&reason=state")
+    except Exception:
+        return RedirectResponse("/settings?garmin=error&reason=token")
+    return RedirectResponse("/settings?garmin=connected")
+
+
+@router.post("/api/garmin/backfill")
+def garmin_backfill(background: BackgroundTasks, db: Session = Depends(get_db)):
+    if not oauth.get_account(db).connected:
+        raise HTTPException(400, "Connect Garmin first")
+    days = int(user_settings.get_all(db)["backfill_days"])
+    job = Job(kind="backfill", detail=f"{days} days")
+    db.add(job)
+    db.commit()
+    background.add_task(run_backfill, job.id, days)
+    return row(job)
+
+
+@router.post("/api/garmin/disconnect")
+def garmin_disconnect(db: Session = Depends(get_db)):
+    oauth.disconnect(db)
+    return {"ok": True}
+
+
+@router.post("/api/garmin/replay")
+def garmin_replay(background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Re-run normalising for payloads that failed or never finished."""
+    ids = [i for (i,) in db.query(RawPayload.id).filter((RawPayload.processed.is_(False)) | (RawPayload.error.isnot(None)))]
+    for raw_id in ids:
+        db.get(RawPayload, raw_id).error = None
+    db.commit()
+    for raw_id in ids:
+        background.add_task(process_payload, raw_id)
+    return {"queued": len(ids)}
+
+
+# --- Garmin Connect Personal API (per-user API key) ---
+
+
+class KeyIn(BaseModel):
+    api_key: str = Field(min_length=10, max_length=2000)
+
+
+class SyncIn(BaseModel):
+    days: int | None = Field(default=None, ge=1, le=personal.MAX_SYNC_DAYS)
+
+
+@router.get("/api/personal/status")
+def personal_status(db: Session = Depends(get_db)):
+    account = oauth.get_account(db)
+    db.commit()
+    source = "settings" if account.personal_token_enc else ("env" if get_settings().garmin_personal_api_key else None)
+    return {"has_key": source is not None, "source": source, "last_sync": account.personal_last_sync}
+
+
+@router.put("/api/personal/key")
+def personal_save_key(body: KeyIn, db: Session = Depends(get_db)):
+    api = personal.PersonalApi(body.api_key)
+    try:
+        bearer = api.authenticate()
+    except personal.PersonalApiError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except Exception as exc:
+        raise HTTPException(502, f"Could not reach Garmin ({type(exc).__name__})") from None
+    finally:
+        api.close()
+    personal.save_key(db, body.api_key)
+    expires = personal.token_expiry(bearer)
+    return {"ok": True, "token_expires": expires}
+
+
+@router.delete("/api/personal/key")
+def personal_delete_key(db: Session = Depends(get_db)):
+    oauth.get_account(db).personal_token_enc = None
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/personal/sync")
+def personal_sync(body: SyncIn, background: BackgroundTasks, db: Session = Depends(get_db)):
+    if not personal.stored_key(db):
+        raise HTTPException(400, "Save a Garmin Personal API key first")
+    if db.query(Job).filter(Job.kind == "sync", Job.status.in_(["queued", "running"])).count():
+        raise HTTPException(409, "A sync is already running")
+    job = Job(kind="sync", detail=f"last {body.days} days" if body.days else "since last sync")
+    db.add(job)
+    db.commit()
+    background.add_task(personal.run_sync_job, job.id, body.days)
+    return row(job)

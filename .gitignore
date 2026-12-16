@@ -1,0 +1,9 @@
+.env
+backups/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+.env.bak*

@@ -1,0 +1,102 @@
+from datetime import date, datetime, timedelta
+
+from fastapi.testclient import TestClient
+
+from app import claude_data
+from app.ingest.normalize import upsert_activity, upsert_daily, upsert_hrv, upsert_sleep
+
+MCP = "/mcp/mcp-secret/"
+HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+
+
+def seed(db):
+    start = datetime.utcnow().replace(microsecond=0) - timedelta(days=1)
+    # 3 km due north at ~5:00/km (about 0.00899 deg latitude per km), HR rising.
+    samples = [
+        dict(ts=start + timedelta(seconds=i), lat=10.0 + i * (0.00899 / 300), lon=106.0, hr=140 + i // 60, altitude_m=10 + i / 100)
+        for i in range(0, 901)
+    ]
+    act = upsert_activity(db, start, samples=samples, activity_type="running", name="Easy run", distance_m=3000, duration_s=900, avg_hr=147, tz_offset_s=7 * 3600)
+    upsert_activity(db, start - timedelta(days=3), activity_type="running", distance_m=5000, duration_s=1600, avg_hr=150)
+    for i in range(14):
+        day = date.today() - timedelta(days=i)
+        upsert_daily(db, day, steps=9000, resting_hr=55 + (i < 7), stress_avg=30)
+        upsert_sleep(db, day, duration_s=7 * 3600, score=70, deep_s=4000, rem_s=5000, start_time=datetime.combine(day, datetime.min.time()) - timedelta(hours=1), tz_offset_s=0)
+        upsert_hrv(db, day, last_night_avg=55, status="BALANCED")
+    db.commit()
+    return act.id
+
+
+def test_activity_detail_splits_and_zones(db):
+    detail = claude_data.activity_detail(db, seed(db))
+    splits = detail["splits_per_km"]
+    assert [s["km"] for s in splits] == [1, 2] or len(splits) == 3
+    assert splits[0]["pace"] in ("4:59/km", "5:00/km", "5:01/km")
+    assert detail["hr_drift_bpm"] > 0
+    assert sum(z["pct"] for z in detail["hr_zones"]) in (99, 100, 101)
+    assert detail["previous_same_type"][0]["distance_km"] == 5.0
+    assert detail["readiness_that_day"]["hrv_status"] == "BALANCED"
+
+
+def test_prompt_endpoints(authed, db):
+    act_id = seed(db)
+    text = authed.get(f"/api/claude/activity/{act_id}").json()["text"]
+    assert "endurance coach" in text and "Splits per km" in text and "| 1 |" in text
+    assert authed.get("/api/claude/activity/999").status_code == 404
+    ov = authed.get("/api/claude/overview?days=14").json()["text"]
+    assert "Daily data" in ov and "BALANCED" in ov
+    assert authed.get("/api/claude/connector").json() == {"enabled": True, "url": "https://example.test/mcp/mcp-secret/"}
+
+
+def test_prompt_requires_login(client):
+    assert client.get("/api/claude/overview").status_code == 401
+
+
+def rpc(c, method, params=None, id_=1):
+    r = c.post(MCP, headers=HEADERS, json={"jsonrpc": "2.0", "id": id_, "method": method, "params": params or {}})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_mcp_connector(db):
+    act_id = seed(db)
+    from app.main import app
+
+    with TestClient(app) as c:
+        init = rpc(c, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})
+        assert init["result"]["serverInfo"]["name"] == "garmin-dashboard"
+        tools = {t["name"]: t for t in rpc(c, "tools/list")["result"]["tools"]}
+        assert set(tools) == {"list_activities", "get_activity", "save_activity_review", "get_overview", "get_daily_health", "get_body_metrics"}
+        assert all(t["annotations"]["readOnlyHint"] for n, t in tools.items() if n != "save_activity_review")
+        res = rpc(c, "tools/call", {"name": "get_activity", "arguments": {"activity_id": act_id}})["result"]
+        assert not res.get("isError") and "splits_per_km" in res["content"][0]["text"]
+        res = rpc(c, "tools/call", {"name": "list_activities", "arguments": {"days": 30}})["result"]
+        assert "Easy run" in res["content"][0]["text"]
+        # Wrong secret: not found.
+        assert c.post("/mcp/wrong/", headers=HEADERS, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).status_code == 404
+
+
+def test_review_endpoints(authed, db):
+    act_id = seed(db)
+    assert authed.get(f"/api/claude/activity/{act_id}/reviews").json() == []
+    r = authed.post(f"/api/claude/activity/{act_id}/reviews", json={"text": "  Good aerobic run. Slow down km 1.  "})
+    assert r.status_code == 200 and r.json()["text"] == "Good aerobic run. Slow down km 1." and r.json()["source"] == "pasted"
+    assert authed.post(f"/api/claude/activity/{act_id}/reviews", json={"text": "   "}).status_code == 400
+    assert authed.post("/api/claude/activity/999/reviews", json={"text": "x"}).status_code == 404
+    reviews = authed.get(f"/api/claude/activity/{act_id}/reviews").json()
+    assert len(reviews) == 1
+    assert authed.delete(f"/api/claude/reviews/{reviews[0]['id']}").status_code == 200
+    assert authed.get(f"/api/claude/activity/{act_id}/reviews").json() == []
+
+
+def test_mcp_save_review(db):
+    act_id = seed(db)
+    from app.main import app
+
+    with TestClient(app) as c:
+        res = rpc(c, "tools/call", {"name": "save_activity_review", "arguments": {"activity_id": act_id, "review": "## Review\\nSolid run."}})["result"]
+        assert not res.get("isError"), res
+        res = rpc(c, "tools/call", {"name": "save_activity_review", "arguments": {"activity_id": 999, "review": "x"}})["result"]
+        assert res.get("isError")
+        detail = rpc(c, "tools/call", {"name": "get_activity", "arguments": {"activity_id": act_id}})["result"]
+        assert "Solid run." in detail["content"][0]["text"] and '"source": "claude"' in detail["content"][0]["text"]

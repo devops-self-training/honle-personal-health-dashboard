@@ -1,0 +1,36 @@
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	# Garmin export zips can be large.
+	request_body {
+		max_size 4GB
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle /garmin/* {
+		reverse_proxy api:8000
+	}
+	# Read-only MCP connector for claude.ai (path contains MCP_SECRET).
+	handle /mcp/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+	}
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	# index.html must always be revalidated, or an old copy points at deleted /assets files after a rebuild.
+	@pages not path /assets/* /api/* /garmin/* /mcp/*
+	header @pages Cache-Control "no-cache"
+}
