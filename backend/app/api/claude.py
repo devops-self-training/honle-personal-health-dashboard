@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import claude_data, workers_ai
+from app import ai_memory, claude_data, workers_ai
 from app.auth import require_user
 from app.config import get_settings
 from app.api.common import row
@@ -65,12 +65,47 @@ ReviewKind = Literal["health", "sleep"]
 
 @router.post("/overview/ai-review")
 def ai_overview_review(days: int = Query(30, ge=7, le=365), kind: ReviewKind = "health", db: Session = Depends(get_db)):
-    """Ask Workers AI to review health, sleep and training for the period, and save the answer."""
-    text = _ai(claude_data.overview_prompt(db, days) + claude_data.AI_OVERVIEW_FORMAT)[: claude_data.MAX_REVIEW_CHARS]
-    review = HealthReview(kind=kind, days=days, model=get_settings().cf_ai_model, source="workers_ai", text=text)
+    """Ask Workers AI to review health, sleep and training for the period, and save the answer.
+
+    The prompt includes the memory profile and the previous review of this kind; the model's
+    updated memory is stored and kept out of the review text.
+    """
+    prompt = claude_data.overview_prompt(db, days) + ai_memory.context(db, kind) + claude_data.AI_OVERVIEW_FORMAT + ai_memory.MEMORY_FORMAT
+    text, memory = ai_memory.split(_ai(prompt))
+    if not text:
+        raise HTTPException(502, "Workers AI returned only a memory update and no review; try again")
+    review = HealthReview(kind=kind, days=days, model=get_settings().cf_ai_model, source="workers_ai", text=text[: claude_data.MAX_REVIEW_CHARS])
     db.add(review)
     db.commit()
+    if memory:
+        ai_memory.update(db, kind, memory=memory)
     return row(review)
+
+
+class MemoryIn(BaseModel):
+    notes: str | None = Field(None, max_length=ai_memory.MAX_NOTES_CHARS)
+    memory: str | None = Field(None, max_length=ai_memory.MAX_MEMORY_CHARS)
+
+
+@router.get("/memory")
+def get_memory(kind: ReviewKind = "health", db: Session = Depends(get_db)):
+    """The memory profile the next health or sleep review starts from."""
+    m = ai_memory.get(db, kind)
+    return {"kind": kind, "notes": m.notes or "", "memory": m.memory or "", "updated_at": m.updated_at}
+
+
+@router.put("/memory")
+def put_memory(body: MemoryIn, kind: ReviewKind = "health", db: Session = Depends(get_db)):
+    """Edit the user's notes and/or the model's memory; fields left out are kept."""
+    ai_memory.update(db, kind, notes=body.notes, memory=body.memory)
+    return get_memory(kind, db)
+
+
+@router.delete("/memory")
+def delete_memory(kind: ReviewKind = "health", db: Session = Depends(get_db)):
+    """Forget the notes and memory for this kind. Saved reviews are kept."""
+    ai_memory.reset(db, kind)
+    return {"ok": True}
 
 
 @router.get("/overview/reviews")

@@ -92,6 +92,20 @@ class HealthReview(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class AiMemory(Base):
+    """What the AI knows about the user between reviews of one kind (health | sleep).
+
+    `notes` are written by the user and never changed by the model.
+    `memory` is rewritten by the model after each review, and the user can edit or clear it.
+    """
+
+    __tablename__ = "ai_memory"
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    memory: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
 class ActivitySample(Base):
     __tablename__ = "activity_sample"
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)

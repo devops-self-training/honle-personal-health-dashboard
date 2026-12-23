@@ -103,7 +103,7 @@ def test_mcp_save_review(db):
 
 
 def test_workers_ai_reviews(authed, db, monkeypatch):
-    from app import workers_ai
+    from app import ai_memory, workers_ai
     from app.config import get_settings
 
     act_id = seed(db)
@@ -144,7 +144,7 @@ def test_workers_ai_reviews(authed, db, monkeypatch):
     assert authed.delete(f"/api/claude/overview/reviews/{sleep['id']}").json() == {"ok": True}
     assert authed.get("/api/claude/overview/reviews?kind=sleep").json() == []
     assert authed.delete(f"/api/claude/overview/reviews/{sleep['id']}").status_code == 404
-    assert sent[1][1]["messages"][0]["content"].endswith(claude_data.AI_OVERVIEW_FORMAT)
+    assert sent[1][1]["messages"][0]["content"].endswith(claude_data.AI_OVERVIEW_FORMAT + ai_memory.MEMORY_FORMAT)
     assert authed.post("/api/claude/activity/999/ai-review").status_code == 404
 
     import httpx
@@ -166,3 +166,59 @@ def httpx_error():
     import httpx
 
     raise httpx.ConnectError("refused")
+
+
+def test_sleep_review_memory(authed, db, monkeypatch):
+    import httpx
+
+    from app import workers_ai
+    from app.config import get_settings
+
+    seed(db)
+    monkeypatch.setenv("CF_ACCOUNT_ID", "acct123")
+    monkeypatch.setenv("CF_API_TOKEN", "test-token")
+    get_settings.cache_clear()
+    prompts = []
+    answers = iter([
+        "**Verdict:** short sleep.\n\n<memory>\n- Usual sleep **7 h**, bedtime 23:00.\n</memory>",
+        "**Verdict:** better.\n<MEMORY>- Usual sleep 7.5 h.</MEMORY>",
+        "**Verdict:** cut off.\n<memory>- partial",
+    ])
+
+    def fake_post(url, json, timeout, headers):
+        prompts.append(json["messages"][0]["content"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": next(answers)}}]})
+
+    monkeypatch.setattr(workers_ai.httpx, "post", fake_post)
+    assert authed.get("/api/claude/memory?kind=sleep").json()["memory"] == ""
+    put = authed.put("/api/claude/memory?kind=sleep", json={"notes": "Night shifts on Mondays."}).json()
+    assert put["notes"] == "Night shifts on Mondays." and put["memory"] == ""
+
+    first = authed.post("/api/claude/overview/ai-review?days=14&kind=sleep").json()
+    assert first["text"] == "**Verdict:** short sleep."
+    assert "Night shifts on Mondays." in prompts[0] and "first review" not in prompts[0] and "previous review" not in prompts[0]
+    mem = authed.get("/api/claude/memory?kind=sleep").json()
+    assert mem == {**mem, "notes": "Night shifts on Mondays.", "memory": "- Usual sleep **7 h**, bedtime 23:00."}
+
+    second = authed.post("/api/claude/overview/ai-review?days=14&kind=sleep").json()
+    assert second["text"] == "**Verdict:** better."
+    assert "Usual sleep **7 h**" in prompts[1] and "Your previous review" in prompts[1] and "short sleep." in prompts[1]
+    assert authed.get("/api/claude/memory?kind=sleep").json()["memory"] == "- Usual sleep 7.5 h."
+
+    third = authed.post("/api/claude/overview/ai-review?days=14&kind=sleep").json()
+    assert third["text"] == "**Verdict:** cut off."
+    assert authed.get("/api/claude/memory?kind=sleep").json()["memory"] == "- Usual sleep 7.5 h."
+
+    # Health reviews keep their own profile.
+    assert authed.get("/api/claude/memory?kind=health").json()["notes"] == ""
+    assert authed.delete("/api/claude/memory?kind=sleep").json() == {"ok": True}
+    assert authed.get("/api/claude/memory?kind=sleep").json()["notes"] == ""
+    assert len(authed.get("/api/claude/overview/reviews?kind=sleep").json()) == 3
+
+
+def test_memory_split():
+    from app.ai_memory import split
+
+    assert split("Review only.") == ("Review only.", None)
+    assert split("A\n<memory> x </memory>\nB") == ("A\n\nB", "x")
+    assert split("A <memory></memory>") == ("A", None)
