@@ -41,6 +41,10 @@ REQUEST_PAUSE_S = 1.0
 RATE_LIMIT_RETRIES = 5
 RATE_LIMIT_BACKOFF_S = 30.0
 RATE_LIMIT_MAX_WAIT_S = 300.0
+# Garmin's gateway sometimes times out (502/503/504), often on today's HRV. Retry a few times.
+SERVER_ERROR_STATUSES = (500, 502, 503, 504)
+SERVER_RETRIES = 3
+SERVER_BACKOFF_S = 5.0
 
 
 class PersonalApiError(Exception):
@@ -58,7 +62,7 @@ class PersonalApi:
         self.api_key = api_key.strip()
         self.pause = pause
         # Called with the wait in seconds before sleeping on HTTP 429 (to show it in the UI).
-        self.on_rate_limit: Callable[[float], None] | None = None
+        self.on_rate_limit: Callable[[float], None] | None3= None
         self.http = httpx.Client(base_url=base_url, timeout=60, transport=transport)
         self.bearer: str | None = None
 
@@ -84,9 +88,22 @@ class PersonalApi:
     def get(self, path: str, params: dict | None = None, accept: str = "application/json") -> Any:
         if not self.bearer:
             self.authenticate()
-        reauthed, limited = False, 0
+        reauthed, limited, failed = False, 0, 0
         while True:
-            resp = self.http.get(path, params=params, headers={"Authorization": f"Bearer {self.bearer}", "Accept": accept})
+            try:
+                resp = self.http.get(path, params=params, headers={"Authorization": f"Bearer {self.bearer}", "Accept": accept})
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                if failed >= SERVER_RETRIES:
+                    raise
+                failed += 1
+                log.warning("Garmin request to %s failed (%s); retry %d/%d", path, exc, failed, SERVER_RETRIES)
+                time.sleep(SERVER_BACKOFF_S * 2 ** (failed - 1))
+                continue
+            if resp.status_code in SERVER_ERROR_STATUSES and failed < SERVER_RETRIES:
+                failed += 1
+                log.warning("Garmin returned %d on %s; retry %d/%d", resp.status_code, path, failed, SERVER_RETRIES)
+                time.sleep(SERVER_BACKOFF_S * 2 ** (failed - 1))
+                continue
             if resp.status_code == 401 and not reauthed:
                 self.authenticate()  # Token expired mid-sync.
                 reauthed = True
@@ -343,21 +360,27 @@ def sync(db: Session, api: PersonalApi, start: date, end: date, job: Job | None 
     failed: list[str] = []
     for i in range(days):
         day = start + timedelta(days=i)
-        try:
-            map_heart_rate(db, api.get("/wellness-service/wellness/dailyHeartRate", {"date": day.isoformat()}) or {})
-            map_sleep(db, api.get("/sleep-service/sleep/dailySleep", {"date": day.isoformat()}) or {})
-            map_hrv(db, api.get(f"/hrv-service/hrv/{day}") or {})
-            db.commit()
-        except RateLimited as exc:
-            db.rollback()
-            raise SyncStopped(str(exc), day - timedelta(days=1) if i else None) from exc
-        except PersonalApiError:
-            db.rollback()
-            raise
-        except Exception:
-            db.rollback()
-            log.warning("sync failed for %s", day, exc_info=True)
-            failed.append(day.isoformat())
+        steps = [
+            ("heart rate", map_heart_rate, "/wellness-service/wellness/dailyHeartRate", {"date": day.isoformat()}),
+            ("sleep", map_sleep, "/sleep-service/sleep/dailySleep", {"date": day.isoformat()}),
+            ("HRV", map_hrv, f"/hrv-service/hrv/{day}", None),
+        ]
+        # Save each endpoint on its own, so one failing (for example an HRV 504) keeps the others.
+        for name, mapper, path, params in steps:
+            try:
+                mapper(db, api.get(path, params) or {})
+                db.commit()
+            except RateLimited as exc:
+                db.rollback()
+                raise SyncStopped(str(exc), day - timedelta(days=1) if i else None) from exc
+            except PersonalApiError:
+                db.rollback()
+                raise
+            except Exception as exc:
+                db.rollback()
+                log.warning("sync of %s failed for %s: %s", name, day, exc, exc_info=not isinstance(exc, httpx.HTTPError))
+                if day.isoformat() not in failed:
+                    failed.append(day.isoformat())
         progress(f"heart rate / sleep / HRV: day {i + 1}/{days} ({day})", 20 + 80 * (i + 1) / days)
 
     return {"days": days, "failed_days": failed, "activities": activities}
@@ -384,7 +407,8 @@ def run_sync_job(job_id: int, days: int | None) -> None:
 
         api = PersonalApi(key)
         stats = sync(db, api, start, end, job)
-        account.personal_last_sync = end
+        # Next incremental sync starts the day before this, so it retries failed days.
+        account.personal_last_sync = date.fromisoformat(stats["failed_days"][0]) if stats["failed_days"] else end
         job.status, job.progress = "done", 100
         failed = f", {len(stats['failed_days'])} days failed" if stats["failed_days"] else ""
         job.detail = f"{start} to {end}: {stats['days']} days, {stats['activities']} activities{failed}"

@@ -252,3 +252,57 @@ def test_progress_and_wait_message(db, monkeypatch):
     pcts = [p for p, _ in seen if p is not None]
     assert pcts == sorted(pcts) and pcts[-1] == 100
     assert any(d and d.startswith("Garmin rate limit: waiting 40 s") for _, d in seen)
+
+
+def test_server_error_retried_then_succeeds(db, monkeypatch):
+    waits = []
+    monkeypatch.setattr(personal.time, "sleep", waits.append)
+    f = FakeGarmin()
+    hits = {"n": 0}
+
+    def flaky(request):
+        if request.url.path.startswith("/hrv-service/") and hits["n"] < 2:
+            hits["n"] += 1
+            if hits["n"] == 1:
+                raise httpx.ReadTimeout("timed out", request=request)
+            return httpx.Response(504)
+        return f.handler(request)
+
+    api = RealPersonalApi(GOOD_KEY, transport=httpx.MockTransport(flaky), pause=0)
+    assert api.get(f"/hrv-service/hrv/{DAY}")["hrvSummary"]["lastNightAvg"] == 54
+    assert [w for w in waits if w] == [5.0, 10.0]
+
+
+def test_hrv_outage_keeps_sleep_and_retries_day(authed, db, monkeypatch):
+    from app.garmin.oauth import get_account
+    from app.models import Hrv, Sleep
+
+    monkeypatch.setattr(personal.time, "sleep", lambda s: None)
+    f = FakeGarmin()
+
+    def hrv_down(request):
+        if request.url.path.startswith("/hrv-service/"):
+            return httpx.Response(504)
+        return f.handler(request)
+
+    api = RealPersonalApi(GOOD_KEY, transport=httpx.MockTransport(hrv_down), pause=0)
+    day = DAY
+    stats = personal.sync(db, api, day - timedelta(days=1), day)
+    assert stats["failed_days"] == [(day - timedelta(days=1)).isoformat(), day.isoformat()]
+    assert db.get(Sleep, day).duration_s == 15720
+    assert db.get(Hrv, day) is None
+
+    monkeypatch.setattr(personal, "PersonalApi", lambda key, **kw: RealPersonalApi(key, transport=httpx.MockTransport(hrv_down), pause=0))
+    personal.save_key(db, GOOD_KEY)
+    personal.run_sync_job(personal_job(db), 2)
+    db.expire_all()
+    assert get_account(db).personal_last_sync == date.today() - timedelta(days=1)
+
+
+def personal_job(db):
+    from app.models import Job
+
+    job = Job(kind="personal")
+    db.add(job)
+    db.commit()
+    return job.id
