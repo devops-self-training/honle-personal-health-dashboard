@@ -22,6 +22,10 @@ const SETTING_LABELS: Record<string, [string, string]> = {
   max_hr: ["Max heart rate", "bpm"],
   resting_hr: ["Resting heart rate", "bpm"],
   backfill_days: ["Garmin backfill history", "days"],
+  steps_goal: ["Daily steps goal", "steps"],
+  week_intensity_goal_min: ["Weekly intensity goal", "minutes"],
+  run_goal_km: ["Run distance goal", "km"],
+  week_goal_km: ["Weekly distance goal", "km"],
 };
 
 function SyncProgress({ poke }: { poke: number }) {

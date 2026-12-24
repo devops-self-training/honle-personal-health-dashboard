@@ -34,6 +34,15 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
     week_ago = datetime.utcnow() - timedelta(days=7)
     week = db.query(func.coalesce(func.sum(Activity.distance_m), 0), func.count(Activity.id)).filter(Activity.start_time >= week_ago).one()
 
+    week_intensity = db.query(func.sum(DailySummary.intensity_minutes)).filter(DailySummary.day > date.today() - timedelta(days=7)).scalar()
+    last_run = (
+        db.query(Activity)
+        .filter(Activity.activity_type.contains("run"), Activity.distance_m.isnot(None))
+        .order_by(Activity.start_time.desc())
+        .first()
+    )
+    prefs = user_settings.get_all(db)
+
     start = date.today() - timedelta(days=days)
     trend: dict[date, dict] = {}
 
@@ -56,9 +65,22 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
             "sleep_score": tile(Sleep, "score", Sleep.day),
             "sleep_s": tile(Sleep, "duration_s", Sleep.day),
             "hrv": tile(Hrv, "last_night_avg", Hrv.day),
+            "hrv_status": tile(Hrv, "status", Hrv.day),
             "vo2max": tile(UserMetrics, "vo2max", UserMetrics.day),
             "weight_kg": tile(BodyComp, "weight_kg", BodyComp.measured_at),
             "week_distance_m": {"value": float(week[0]), "count": week[1]},
+            "week_intensity_min": {"value": week_intensity},
+            "last_run_m": {
+                "value": last_run.distance_m if last_run else None,
+                "date": (last_run.start_time + timedelta(seconds=last_run.tz_offset_s or 0)).date() if last_run else None,
+            },
+        },
+        "goals": {
+            "steps": prefs["steps_goal"],
+            "week_intensity_min": prefs["week_intensity_goal_min"],
+            "run_km": prefs["run_goal_km"],
+            "week_km": prefs["week_goal_km"],
+            "sleep_h": prefs["sleep_target_h"],
         },
         "trend": sorted(trend.values(), key=lambda r: r["day"]),
         "recent": [activity_dict(a) for a in db.query(Activity).order_by(Activity.start_time.desc()).limit(6)],

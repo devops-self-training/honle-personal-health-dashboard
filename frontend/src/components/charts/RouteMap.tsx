@@ -1,7 +1,7 @@
 import { Map, Source, Layer } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { MAP_STYLE } from "../../lib/mapStyle";
 import { useDark } from "../../lib/theme";
-import { MAP_STYLE } from "./RouteHeatmap";
 
 export function RouteMap({ coords, height = 360 }: { coords: [number, number][]; height?: number }) {
   const dark = useDark();

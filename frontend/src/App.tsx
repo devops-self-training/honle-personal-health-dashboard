@@ -1,13 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { NavLinks } from "./components/NavLinks";
 import { api } from "./lib/api";
-import { Activities } from "./pages/Activities";
-import { Body } from "./pages/Body";
-import { Dashboard } from "./pages/Dashboard";
-import { Health } from "./pages/Health";
 import { Login } from "./pages/Login";
-import { Settings } from "./pages/Settings";
-import { Sleep } from "./pages/Sleep";
 
 /**
  * Load a page chunk. After a rebuild, an open tab may ask for a chunk that no longer
@@ -37,9 +32,15 @@ function loadPage<T>(load: () => Promise<T>): Promise<T> {
   );
 }
 
-// Map pages pull in MapLibre and deck.gl; load them only when opened.
+// Pages pull in ECharts, MapLibre and deck.gl; load each one only when opened, so the login screen stays small.
+const Dashboard = lazy(() => loadPage(() => import("./pages/Dashboard")).then((m) => ({ default: m.Dashboard })));
+const Activities = lazy(() => loadPage(() => import("./pages/Activities")).then((m) => ({ default: m.Activities })));
 const ActivityDetail = lazy(() => loadPage(() => import("./pages/ActivityDetail")).then((m) => ({ default: m.ActivityDetail })));
+const Health = lazy(() => loadPage(() => import("./pages/Health")).then((m) => ({ default: m.Health })));
+const Sleep = lazy(() => loadPage(() => import("./pages/Sleep")).then((m) => ({ default: m.Sleep })));
+const Body = lazy(() => loadPage(() => import("./pages/Body")).then((m) => ({ default: m.Body })));
 const Heatmaps = lazy(() => loadPage(() => import("./pages/Heatmaps")).then((m) => ({ default: m.Heatmaps })));
+const Settings = lazy(() => loadPage(() => import("./pages/Settings")).then((m) => ({ default: m.Settings })));
 
 const NAV = [
   ["/", "Dashboard"],
@@ -74,14 +75,7 @@ export function App() {
   return (
     <div className="shell">
       <nav className="nav">
-        <span className="brand">Garmin</span>
-        <div className="nav-links">
-          {NAV.map(([to, label]) => (
-            <NavLink key={to} to={to} end={to === "/"}>
-              {label}
-            </NavLink>
-          ))}
-        </div>
+        <NavLinks items={NAV} />
         <button className="link logout" onClick={logout}>
           Sign out
         </button>

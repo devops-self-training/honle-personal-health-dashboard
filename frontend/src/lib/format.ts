@@ -4,15 +4,16 @@ export const fmt = {
   km: (m?: number | null) => (m == null ? "–" : `${(m / 1000).toFixed(m >= 100000 ? 0 : 1)} km`),
   duration: (s?: number | null) => {
     if (s == null) return "–";
-    const h = Math.floor(s / 3600);
-    const m = Math.round((s % 3600) / 60);
+    // Round before splitting, so 59.8 minutes becomes 1h 00m and not 60m.
+    const total = Math.round(s / 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
     return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
   },
   pace: (minPerKm?: number | null) => {
     if (!minPerKm || !isFinite(minPerKm)) return "–";
-    const m = Math.floor(minPerKm);
-    const s = Math.round((minPerKm - m) * 60);
-    return `${m}:${String(s).padStart(2, "0")} /km`;
+    const total = Math.round(minPerKm * 60);
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")} /km`;
   },
   date: (d?: string | null) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–"),
   dateTime: (d?: string | null) =>
@@ -21,8 +22,9 @@ export const fmt = {
   type: (t?: string | null) => (t ? t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "–"),
 };
 
+/** Local calendar date, not UTC: the API stores days in local time. */
 export function isoDaysAgo(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() - days);
-  return d.toISOString().slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

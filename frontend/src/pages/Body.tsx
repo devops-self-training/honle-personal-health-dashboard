@@ -53,6 +53,7 @@ export function Body() {
             {data.body_comp.length > 0 && (
               <Card title="Weight and body fat">
                 <TrendLine
+                  sparse
                   rows={data.body_comp}
                   x="measured_at"
                   yNames={["kg", "%"]}
@@ -65,7 +66,7 @@ export function Body() {
             )}
             {data.metrics.length > 0 && (
               <Card title="VO₂ max">
-                <TrendLine rows={data.metrics} x="day" series={[{ name: "VO₂ max", key: "vo2max" }]} />
+                <TrendLine sparse rows={data.metrics} x="day" series={[{ name: "VO₂ max", key: "vo2max" }]} />
               </Card>
             )}
           </div>
