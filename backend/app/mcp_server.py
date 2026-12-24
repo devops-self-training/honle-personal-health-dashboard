@@ -80,7 +80,7 @@ def save_activity_review(activity_id: int, review: str) -> dict:
 @mcp.tool(annotations=READ_ONLY)
 def get_overview(days: int = 30) -> dict:
     """Health and training overview for the last N days (1-365): averages, first-half vs second-half trend,
-    training by type, the app's rule-based sleep flags, daily rows (sleep, HRV, resting HR, stress,
+    training by type, training load (last 7 days vs the usual week), the app's rule-based sleep flags, daily rows (sleep, HRV, resting HR, stress,
     Body Battery, steps), activities and body metrics."""
     return _with_db(claude_data.overview, _clamp(days))
 
@@ -88,7 +88,7 @@ def get_overview(days: int = 30) -> dict:
 @mcp.tool(annotations=READ_ONLY)
 def get_daily_health(days: int = 30) -> list[dict]:
     """One row per day for the last N days (1-365): steps, resting HR, stress, Body Battery, intensity minutes,
-    sleep hours/score/deep%/REM%/bedtime, HRV and HRV status."""
+    sleep hours/score/deep%/REM%/bedtime, HRV, HRV status and the user's journal tags for the day."""
     return _with_db(claude_data.daily_rows, _clamp(days))
 
 

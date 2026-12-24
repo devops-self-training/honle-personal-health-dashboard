@@ -57,3 +57,40 @@ export type Job = { id: number; kind: string; status: string; detail: string | n
 
 /** Everything recorded for one calendar day. */
 export type DayInfo = { activities: Activity[]; daily?: Daily; sleep?: SleepRow };
+
+export type TrainingLoad = {
+  as_of: string;
+  week: number;
+  usual_week: number | null;
+  ratio: number | null;
+  status: "low" | "steady" | "rising" | "high" | null;
+  activities_without_hr: number;
+  trend: { day: string; week: number; usual_week: number | null }[];
+};
+
+export type RecordRow = {
+  distance_m: number;
+  efforts: { seconds: number; activity_id: number; name: string | null; activity_type: string; day: string }[];
+};
+
+export type Goal = {
+  id: number;
+  kind: "run_time" | "run_distance";
+  distance_m: number;
+  target_s: number | null;
+  start_day: string;
+  deadline: string;
+  days_left: number;
+  status: "active" | "achieved" | "missed";
+  /** Seconds for a time goal, metres for a distance goal. */
+  best: number | null;
+  best_activity_id: number | null;
+};
+
+export type JournalEntry = { day: string; tags: string[]; note: string };
+
+export type TagEffect = {
+  tag: string;
+  days: number;
+  metrics: { metric: "sleep_score" | "sleep_h" | "hrv" | "resting_hr"; with_tag: number; without: number; nights_with: number; nights_without: number }[];
+};

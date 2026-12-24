@@ -15,6 +15,13 @@ export const fmt = {
     const total = Math.round(minPerKm * 60);
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")} /km`;
   },
+  /** Race time: 4:05 or 1:02:30. */
+  time: (s?: number | null) => {
+    if (s == null) return "–";
+    const total = Math.round(s);
+    const [h, m, sec] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, "0")];
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  },
   date: (d?: string | null) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–"),
   dateTime: (d?: string | null) =>
     d ? new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–",
@@ -31,4 +38,16 @@ export function isoDaysAgo(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() - days);
   return isoDate(d);
+}
+
+/** A calendar day moved by whole days. Works in UTC, so daylight saving cannot skip or repeat one. */
+export function shiftDay(day: string, by: number): string {
+  return new Date(Date.parse(day) + by * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** "55:00" or "1:02:30" in seconds, or null. */
+export function parseTime(text: string): number | null {
+  const m = /^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/.exec(text.trim());
+  if (!m || (m[1] && Number(m[2]) > 59)) return null;
+  return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
 }
