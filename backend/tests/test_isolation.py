@@ -198,6 +198,9 @@ PUBLIC = {
     ("GET", "/api/health"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
+    ("GET", "/api/auth/methods"),
+    ("GET", "/api/auth/login/sso"),
+    ("GET", "/api/auth/callback"),
     ("POST", "/garmin/push/{secret}/{summary_type}"),
 }
 
@@ -358,8 +361,8 @@ def test_concurrent_mcp_calls_keep_users_apart(pair):
         return n, json.dumps(rpc(c, keys[n], "tools/call", {"name": "list_activities", "arguments": {}}))
 
     with TestClient(app) as c, ThreadPoolExecutor(8) as pool:
-        for n, text in pool.map(call, range(80)):
-            assert f"run {n}" in text and f"run {3 - n}" not in text
+        for n, answer in pool.map(call, range(80)):
+            assert f"run {n}" in answer and f"run {3 - n}" not in answer
 
 
 def test_disabled_user_loses_access_at_once(pair):
@@ -477,9 +480,9 @@ def test_queries_of_every_shape_are_filtered(pair):
 
 def test_unfiltered_sql_is_refused(pair):
     with user_session(pair[0]) as db:
-        for statement in (text("SELECT * FROM sleep"), select(Sleep.__table__), Sleep.__table__.delete()):
+        for sql in (text("SELECT * FROM sleep"), select(Sleep.__table__), Sleep.__table__.delete()):
             with pytest.raises(PermissionError):
-                db.execute(statement)
+                db.execute(sql)
 
 
 def test_bulk_changes_are_filtered(pair):

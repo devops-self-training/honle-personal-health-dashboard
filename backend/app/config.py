@@ -14,6 +14,14 @@ class Settings(BaseSettings):
     fernet_key: str = ""
     # Email of the first admin. Data from before multi-user support goes to this user.
     owner_email: str = ""
+
+    # Single sign-on. Off unless all three are set. Redirect URL: <public_base_url>/api/auth/callback
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+
+    # Password login for the first admin. Turn it off where single sign-on works.
+    password_login_enabled: bool = True
     admin_username: str = "admin"
     # argon2 hash. Generate with `python -m app.hashpw`.
     admin_password_hash: str = ""
