@@ -3,10 +3,10 @@ import type { EChartsOption } from "echarts";
 import { echarts } from "../lib/echarts";
 import { chartColors, useDark } from "../lib/theme";
 
-type Props = { option: (c: ReturnType<typeof chartColors>) => EChartsOption; height?: number };
+type Props = { option: (c: ReturnType<typeof chartColors>) => EChartsOption; height?: number; /** What the chart shows, for screen readers. */ label: string };
 
 /** ECharts wrapper that applies light/dark colours from the system theme. */
-export function Chart({ option, height = 260 }: Props) {
+export function Chart({ option, height = 260, label }: Props) {
   const dark = useDark();
   const c = chartColors(dark);
   const base: EChartsOption = {
@@ -16,7 +16,19 @@ export function Chart({ option, height = 260 }: Props) {
     tooltip: { trigger: "axis", confine: true },
     grid: { left: 44, right: 16, top: 28, bottom: 28, containLabel: false },
   };
-  return <ReactECharts echarts={echarts} notMerge option={{ ...base, ...option(c) }} style={{ height, width: "100%" }} />;
+  return (
+    <div role="img" aria-label={label}>
+      <ReactECharts echarts={echarts} notMerge option={{ ...base, ...option(c) }} style={{ height, width: "100%" }} />
+    </div>
+  );
+}
+
+/** One-line summary of a series for a chart label, for example "Steps: latest 8,000, lowest 3,000, highest 14,000". */
+export function describe(name: string, values: (number | null | undefined)[], format: (v: number) => string = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 1 })): string {
+  const v = values.filter((x): x is number => x != null);
+  if (!v.length) return `${name}: no data`;
+  const [min, max] = v.reduce(([lo, hi], x) => [Math.min(lo, x), Math.max(hi, x)], [v[0], v[0]]);
+  return `${name}: latest ${format(v[v.length - 1])}, lowest ${format(min)}, highest ${format(max)}`;
 }
 
 export function axisStyle(c: ReturnType<typeof chartColors>) {

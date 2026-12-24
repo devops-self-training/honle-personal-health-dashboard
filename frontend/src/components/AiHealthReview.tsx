@@ -4,7 +4,7 @@ import { fmt } from "../lib/format";
 import { useAi } from "../lib/useAi";
 import { useApi } from "../lib/useApi";
 import { Markdown } from "./Markdown";
-import { Card } from "./Card";
+import { Card, State } from "./Card";
 
 type Kind = "health" | "sleep";
 type Review = { id: number; kind: Kind; days: number; model: string | null; source: string; text: string; created_at: string };
@@ -72,11 +72,11 @@ function MemoryProfile({ kind, version }: { kind: Kind; version: number }) {
 /** Workers AI review of health, sleep and training for the selected range, with saved earlier reviews. */
 export function AiHealthReview({ days, kind = "health", title = "Health review (Workers AI)" }: { days: number; kind?: Kind; title?: string }) {
   const ai = useAi();
-  const { data: reviews, reload } = useApi<Review[]>(`/api/claude/overview/reviews?kind=${kind}`);
+  const { data: reviews, error, reload } = useApi<Review[]>(`/api/claude/overview/reviews?kind=${kind}`);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
-  if (!ai.enabled && !reviews?.length) return null;
+  if (!ai.enabled && !reviews?.length && !error) return null;
 
   const reviewDays = Math.min(365, Math.max(7, days));
   const [latest, ...older] = reviews ?? [];
@@ -117,6 +117,7 @@ export function AiHealthReview({ days, kind = "health", title = "Health review (
 
   return (
     <Card title={title}>
+      <State error={error} onRetry={reload} />
       {latest && view(latest)}
       {older.length > 0 && (
         <details className="review-history">
@@ -131,7 +132,7 @@ export function AiHealthReview({ days, kind = "health", title = "Health review (
             {busy ? `Reviewing with ${ai.model}…` : latest ? `Review last ${reviewDays} days again` : `Review last ${reviewDays} days`}
           </button>
           {busy && <span className="muted small">This can take up to a minute.</span>}
-          {err && <span className="state error small">{err}</span>}
+          {err && <span className="state error small" role="alert">{err}</span>}
         </div>
       )}
     </Card>

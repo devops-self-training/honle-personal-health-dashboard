@@ -39,6 +39,8 @@ def put_user_settings(values: dict[str, float], db: Session = Depends(get_db)):
         return user_settings.update(db, values)
     except KeyError as exc:
         raise HTTPException(400, f"unknown setting {exc}") from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 def _run_import(job_id: int, path: str) -> None:

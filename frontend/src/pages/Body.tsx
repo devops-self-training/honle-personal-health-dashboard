@@ -1,10 +1,12 @@
-import { useState } from "react";
 import { Card, State } from "../components/Card";
 import { RangePicker } from "../components/RangePicker";
 import { StatTile } from "../components/StatTile";
 import { TrendLine } from "../components/charts/TrendLine";
 import { fmt, isoDaysAgo } from "../lib/format";
+import { isRange } from "../lib/ranges";
 import { useApi } from "../lib/useApi";
+import { useQuery } from "../lib/useQuery";
+import { useTitle } from "../lib/useTitle";
 
 type BodyData = {
   body_comp: { measured_at: string; weight_kg: number | null; bmi: number | null; body_fat_pct: number | null; muscle_mass_kg: number | null }[];
@@ -18,16 +20,18 @@ function last<T>(rows: T[], key: keyof T) {
 }
 
 export function Body() {
-  const [days, setDays] = useState(365);
-  const { data, error, loading } = useApi<BodyData>(`/api/body?from=${isoDaysAgo(days)}`);
+  useTitle("Body and HRV");
+  const { update, int } = useQuery();
+  const days = int("days", 365, isRange());
+  const { data, state } = useApi<BodyData>(`/api/body?from=${isoDaysAgo(days)}`);
   const empty = data && !data.body_comp.length && !data.hrv.length && !data.metrics.length;
   return (
     <>
       <div className="page-head">
         <h1>Body and HRV</h1>
-        <RangePicker days={days} onChange={setDays} />
+        <RangePicker days={days} onChange={(d) => update({ days: d })} />
       </div>
-      <State loading={loading && !data} error={error} empty={!!empty} />
+      <State {...state} cards={3} empty={!!empty} />
       {data && !empty && (
         <>
           <div className="tiles">

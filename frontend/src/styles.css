@@ -222,6 +222,18 @@ button.link.danger, button.link.danger:hover:not(:disabled) { color: var(--bad);
 .state { color: var(--muted); margin: 8px 0; }
 .state.error { color: var(--bad); }
 .state.ok { color: var(--good); }
+.load-error { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.refreshing { position: fixed; left: 50%; bottom: 20px; z-index: 20; transform: translateX(-50%); margin: 0; padding: 6px 16px; background: var(--popup); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--shadow); font-size: 0.85rem; animation: appear 0.2s ease 0.25s backwards; }
+.skeleton { animation: pulse 1.4s ease-in-out infinite; }
+.skeleton-card { height: 320px; }
+.skeleton-line { height: 14px; margin: 10px 0; background: var(--fill); border-radius: 999px; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes pulse { 50% { opacity: 0.5; } }
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 30; padding: 8px 16px; background: var(--popup); border-radius: 999px; box-shadow: var(--shadow); }
+.skip-link:not(:focus) { clip-path: inset(50%); }
+.content:focus { outline: none; }
+#main { scroll-margin-top: 90px; }
+input[aria-invalid="true"] { border-color: var(--bad); }
 .status.done { color: var(--good); }
 .status.error { color: var(--bad); }
 .status.running, .status.queued { color: var(--warn); }
@@ -326,6 +338,6 @@ ol.steps { margin: 4px 0 8px; padding-left: 20px; }
   :root, :root:not([data-theme="light"]) { --nav-glass: var(--popup); }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
   button:active:not(:disabled) { transform: none; }
 }

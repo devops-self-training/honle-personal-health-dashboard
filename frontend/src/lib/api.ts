@@ -7,14 +7,23 @@ export class ApiError extends Error {
 export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (init.body && !(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const res = await fetch(path, { credentials: "same-origin", ...init, headers: { ...headers, ...init.headers } });
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: "same-origin", ...init, headers: { ...headers, ...init.headers } });
+  } catch {
+    // Status 0: no answer at all.
+    throw new ApiError(0, "The server cannot be reached. Check your connection.");
+  }
   if (res.status === 401 && !path.startsWith("/api/auth")) {
     window.dispatchEvent(new Event("auth:logout"));
   }
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail = res.status >= 500 ? `The server had a problem (error ${res.status}).` : res.statusText;
     try {
-      detail = (await res.json()).detail ?? detail;
+      const sent = (await res.json()).detail;
+      // Validation errors come as a list. A 500 says nothing useful, so keep the text above.
+      if (Array.isArray(sent)) detail = sent.map((d) => d.msg ?? "Invalid value").join(". ");
+      else if (sent && res.status !== 500) detail = sent;
     } catch {
       /* not JSON */
     }

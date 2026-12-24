@@ -1,13 +1,15 @@
-import { useState } from "react";
 import { Card, State } from "../components/Card";
-import { Chart, axisStyle } from "../components/Chart";
+import { Chart, axisStyle, describe } from "../components/Chart";
 import { AiHealthReview } from "../components/AiHealthReview";
 import { RangePicker } from "../components/RangePicker";
 import { StatTile } from "../components/StatTile";
 import { TrendLine } from "../components/charts/TrendLine";
 import { fmt, isoDaysAgo } from "../lib/format";
 import type { Insight, SleepRow } from "../lib/types";
+import { isRange } from "../lib/ranges";
 import { useApi } from "../lib/useApi";
+import { useQuery } from "../lib/useQuery";
+import { useTitle } from "../lib/useTitle";
 
 const LABELS: Record<string, string> = {
   nights: "Nights",
@@ -35,8 +37,10 @@ function value(key: string, v: number | string) {
 }
 
 export function Sleep() {
-  const [days, setDays] = useState(30);
-  const { data, error, loading } = useApi<SleepRow[]>(`/api/sleep?from=${isoDaysAgo(days)}`);
+  useTitle("Sleep");
+  const { update, int } = useQuery();
+  const days = int("days", 30, isRange());
+  const { data, state } = useApi<SleepRow[]>(`/api/sleep?from=${isoDaysAgo(days)}`);
   const insights = useApi<Insight[]>("/api/sleep/insights");
   const last = data?.[data.length - 1];
   const avg = (k: keyof SleepRow) => {
@@ -49,12 +53,12 @@ export function Sleep() {
     <>
       <div className="page-head">
         <h1>Sleep</h1>
-        <RangePicker days={days} onChange={setDays} />
+        <RangePicker days={days} onChange={(d) => update({ days: d })} />
       </div>
       <AiHealthReview days={days} kind="sleep" title="Sleep and recovery review (Workers AI)" />
 
       <Card title="Recommendations">
-        <State loading={insights.loading && !insights.data} error={insights.error} />
+        <State {...insights.state} />
         {insights.data?.length === 0 && <p className="state">Need at least 3–5 nights of sleep data for recommendations.</p>}
         <div className="insights">
           {insights.data?.map((i) => (
@@ -75,7 +79,7 @@ export function Sleep() {
         <p className="muted small">Based on general sleep-hygiene guidance. Not medical advice.</p>
       </Card>
 
-      <State loading={loading && !data} error={error} empty={data?.length === 0} />
+      <State {...state} cards={3} empty={data?.length === 0} />
       {data && data.length > 0 && (
         <>
           <div className="tiles">
@@ -89,12 +93,13 @@ export function Sleep() {
             <Card title="Sleep stages">
               <Chart
                 height={280}
+                label={`Hours in each sleep stage per night. ${(["deep_s", "light_s", "rem_s", "awake_s"] as const).map((k, i) => describe(["Deep", "Light", "REM", "Awake"][i], data.map((r) => h(r[k])))).join(". ")}.`}
                 option={(c) => ({
                   legend: { top: 0, textStyle: { color: c.muted } },
                   grid: { left: 44, right: 16, top: 32, bottom: 28 },
                   xAxis: { type: "time", ...axisStyle(c), splitLine: { show: false } },
                   yAxis: { type: "value", name: "hours", nameTextStyle: { color: c.muted }, ...axisStyle(c) },
-                  color: ["#1e3a8a", "#60a5fa", "#c084fc", "#f87171"],
+                  color: c.sleep,
                   series: (["deep_s", "light_s", "rem_s", "awake_s"] as const).map((k, i) => ({
                     name: ["Deep", "Light", "REM", "Awake"][i],
                     type: "bar",
@@ -111,6 +116,7 @@ export function Sleep() {
             <Card title="Bedtime and wake time">
               <Chart
                 height={280}
+                label={`Bedtime and wake time for ${data.length} nights. Last night: ${fmt.clock(last?.start_local)} to ${fmt.clock(last?.end_local)}.`}
                 option={(c) => {
                   // Hours after 18:00 the previous evening, so midnight crossings plot continuously.
                   const toH = (iso: string | null) => {

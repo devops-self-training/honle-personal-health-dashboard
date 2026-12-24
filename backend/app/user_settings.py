@@ -1,5 +1,7 @@
 """User-editable settings stored in the `setting` table."""
 
+import math
+
 from sqlalchemy.orm import Session
 
 from app.models import Setting
@@ -29,6 +31,10 @@ def update(db: Session, values: dict[str, float]) -> dict[str, float]:
     for key, value in values.items():
         if key not in DEFAULTS:
             raise KeyError(key)
+        # NaN would also break every JSON response that includes the settings.
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{key} must be a number above 0")
+    for key, value in values.items():
         db.merge(Setting(key=key, value=str(float(value))))
     db.commit()
     return get_all(db)

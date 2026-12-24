@@ -47,7 +47,7 @@ export function RouteHeatmap({ points, height = 520 }: { points: Point[]; height
     ],
   });
   return (
-    <div className="map" style={{ height }}>
+    <div className="map" style={{ height }} role="group" aria-label={`Map of recorded routes, ${points.length.toLocaleString()} map cells. Red areas were visited most.`}>
       <DeckGL key={`${view.longitude},${view.latitude}`} initialViewState={view} controller layers={[layer]}>
         <Map mapStyle={dark ? MAP_STYLE.dark : MAP_STYLE.light} />
       </DeckGL>

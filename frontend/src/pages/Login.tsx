@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../lib/api";
+import { useTitle } from "../lib/useTitle";
 
 export function Login({ onLogin }: { onLogin: () => void }) {
+  useTitle("Sign in");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
           Password
           <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
-        {error && <p className="state error">{error}</p>}
+        {error && <p className="state error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </button>

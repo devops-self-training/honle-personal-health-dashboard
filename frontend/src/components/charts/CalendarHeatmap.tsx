@@ -1,4 +1,4 @@
-import { Chart } from "../Chart";
+import { Chart, describe } from "../Chart";
 
 export function CalendarHeatmap({ year, data, unit }: { year: number; data: [string, number][]; unit: string }) {
   const values = data.map((d) => d[1]);
@@ -9,6 +9,7 @@ export function CalendarHeatmap({ year, data, unit }: { year: number; data: [str
       <div style={{ minWidth: 760 }}>
         <Chart
           height={200}
+          label={`Calendar heatmap for ${year}, ${data.length} days with data. ${describe(unit, values)}.`}
           option={(c) => ({
             tooltip: {
               trigger: "item",

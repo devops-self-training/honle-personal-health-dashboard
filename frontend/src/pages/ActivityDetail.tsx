@@ -1,6 +1,6 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { Card, State } from "../components/Card";
-import { Chart, axisStyle } from "../components/Chart";
+import { Chart, axisStyle, describe } from "../components/Chart";
 import { ActivityReviews } from "../components/ActivityReviews";
 import { CopyForClaude } from "../components/CopyForClaude";
 import { StatTile } from "../components/StatTile";
@@ -9,6 +9,7 @@ import { RouteMap } from "../components/charts/RouteMap";
 import { fmt } from "../lib/format";
 import type { Activity } from "../lib/types";
 import { useApi } from "../lib/useApi";
+import { useTitle } from "../lib/useTitle";
 
 type Sample = { t: number; lat: number | null; lon: number | null; hr: number | null; speed: number | null; alt: number | null; cad: number | null };
 type Detail = Activity & { samples: Sample[]; zones: { zone: string; from_bpm: number; to_bpm: number; seconds: number }[] };
@@ -17,8 +18,11 @@ const ZONE_COLORS = ["#9aa5b1", "#4aa8ff", "#4cd4a0", "#f5a742", "#ef4f4f"];
 
 export function ActivityDetail() {
   const { id } = useParams();
-  const { data: a, error, loading } = useApi<Detail>(`/api/activities/${id}`);
-  if (!a) return <State loading={loading} error={error} />;
+  // The list this activity was opened from, with its filters. Absent when the page is opened directly.
+  const from = (useLocation().state as { from?: string } | null)?.from ?? "/activities";
+  const { data: a, state } = useApi<Detail>(`/api/activities/${id}`);
+  useTitle(a ? a.name || fmt.type(a.activity_type) : "Activity");
+  if (!a) return <State {...state} cards={4} />;
 
   const coords = a.samples.filter((s) => s.lat != null && s.lon != null).map((s) => [s.lon!, s.lat!] as [number, number]);
   const minutes = (t: number) => +(t / 60).toFixed(2);
@@ -31,8 +35,8 @@ export function ActivityDetail() {
     <>
       <div className="page-head">
         <div>
-          <Link to="/activities" className="muted small">
-            ← Activities
+          <Link to={from} className="muted small">
+            ← {from.startsWith("/activities") ? "Activities" : "Dashboard"}
           </Link>
           <h1>{a.name || fmt.type(a.activity_type)}</h1>
           <div className="muted">
@@ -59,6 +63,7 @@ export function ActivityDetail() {
         {hasHr && (
           <Card title="Heart rate">
             <Chart
+              label={`Heart rate over time. Average ${fmt.int(a.avg_hr)}, highest ${fmt.int(a.max_hr)} bpm.`}
               option={(c) => ({
                 xAxis: { type: "value", name: "min", nameTextStyle: { color: c.muted }, ...axisStyle(c), splitLine: { show: false } },
                 yAxis: { type: "value", name: "bpm", scale: true, nameTextStyle: { color: c.muted }, ...axisStyle(c) },
@@ -70,6 +75,7 @@ export function ActivityDetail() {
         {hasAlt && (
           <Card title="Elevation">
             <Chart
+              label={`Elevation over time. ${describe("Metres", a.samples.map((s) => s.alt))}.`}
               option={(c) => ({
                 xAxis: { type: "value", name: "min", nameTextStyle: { color: c.muted }, ...axisStyle(c), splitLine: { show: false } },
                 yAxis: { type: "value", name: "m", scale: true, nameTextStyle: { color: c.muted }, ...axisStyle(c) },

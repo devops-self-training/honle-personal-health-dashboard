@@ -67,6 +67,11 @@ def test_heatmaps(authed, db):
 def test_settings_roundtrip(authed):
     assert authed.put("/api/settings", json={"max_hr": 185}).json()["max_hr"] == 185
     assert authed.put("/api/settings", json={"bogus": 1}).status_code == 400
+    for bad in ("0", "-5", "NaN", "Infinity"):
+        r = authed.put("/api/settings", content=f'{{"max_hr": 180, "steps_goal": {bad}}}', headers={"Content-Type": "application/json"})
+        assert r.status_code == 400
+    # A rejected update changes nothing.
+    assert authed.get("/api/settings").json()["max_hr"] == 185
 
 
 def test_garmin_status(authed):

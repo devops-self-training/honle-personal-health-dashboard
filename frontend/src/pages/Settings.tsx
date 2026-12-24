@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card, State } from "../components/Card";
+import { Note, type Message } from "../components/Note";
 import { api } from "../lib/api";
 import { fmt } from "../lib/format";
 import type { Job } from "../lib/types";
 import { useApi } from "../lib/useApi";
+import { useTitle } from "../lib/useTitle";
 
 type GarminStatus = {
   configured: boolean;
@@ -61,7 +63,7 @@ function PersonalApiCard() {
   const [key, setKey] = useState("");
   const [days, setDays] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Message | null>(null);
   const [poke, setPoke] = useState(0);
 
   async function run(fn: () => Promise<unknown>, done: string) {
@@ -69,10 +71,10 @@ function PersonalApiCard() {
     setMsg(null);
     try {
       await fn();
-      setMsg(done);
+      setMsg({ text: done });
       reload();
     } catch (e) {
-      setMsg((e as Error).message);
+      setMsg({ text: (e as Error).message, error: true });
     } finally {
       setBusy(false);
     }
@@ -98,7 +100,7 @@ function PersonalApiCard() {
         Create a key in Garmin Connect on the web (Personal API settings) and paste it here. It is checked with Garmin, then stored encrypted and
         never shown again. Read-only access.
       </p>
-      <State error={error} loading={!s && !error} />
+      <State error={error} loading={!s && !error} onRetry={reload} />
       {s && (
         <p>
           Status: <b>{s.has_key ? `Key saved${s.source === "env" ? " (from .env)" : ""}` : "No key"}</b>
@@ -109,6 +111,7 @@ function PersonalApiCard() {
         <input
           className="key-input"
           type="password"
+          aria-label="Garmin Personal API key"
           placeholder="GCDC_..."
           value={key}
           onChange={(e) => setKey(e.target.value)}
@@ -135,7 +138,7 @@ function PersonalApiCard() {
           </label>
         </div>
       )}
-      {msg && <p className="state">{msg}</p>}
+      <Note message={msg} />
       <SyncProgress poke={poke} />
     </Card>
   );
@@ -143,7 +146,7 @@ function PersonalApiCard() {
 
 function GarminCard() {
   const { data: s, error, reload } = useApi<GarminStatus>("/api/garmin/status");
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Message | null>(null);
   const [params] = useSearchParams();
   const [showHooks, setShowHooks] = useState(false);
 
@@ -153,10 +156,10 @@ function GarminCard() {
     try {
       const r = await api<{ url?: string; queued?: number }>(path, { method: "POST" });
       if (r.url) window.location.href = r.url;
-      else setMsg(r.queued != null ? `Queued ${r.queued} payloads` : "Done");
+      else setMsg({ text: r.queued != null ? `Queued ${r.queued} payloads` : "Done" });
       reload();
     } catch (e) {
-      setMsg((e as Error).message);
+      setMsg({ text: (e as Error).message, error: true });
     }
   }
 
@@ -165,7 +168,7 @@ function GarminCard() {
     <Card title="Garmin Connect API (official, needs developer approval)">
       {flash === "connected" && <p className="state ok">Garmin account connected. Start a backfill to load history.</p>}
       {flash === "error" && <p className="state error">Garmin connection failed ({params.get("reason")}).</p>}
-      <State error={error} loading={!s && !error} />
+      <State error={error} loading={!s && !error} onRetry={reload} />
       {s && (
         <>
           <p>
@@ -186,7 +189,7 @@ function GarminCard() {
               </button>
             )}
           </div>
-          {msg && <p className="state">{msg}</p>}
+          <Note message={msg} />
           {Object.keys(s.payload_counts).length > 0 && (
             <p className="muted small">
               Received: {Object.entries(s.payload_counts).map(([k, v]) => `${k} ${v}`).join(" · ")}
@@ -221,7 +224,7 @@ function ImportCard() {
   const jobs = useApi<Job[]>("/api/jobs");
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Message | null>(null);
   const reloadJobs = jobs.reload;
   const running = jobs.data?.some((j) => j.status === "queued" || j.status === "running");
 
@@ -242,11 +245,11 @@ function ImportCard() {
         body.append("file", f);
         await api("/api/import", { method: "POST", body });
       }
-      setMsg(`Uploaded ${files.length} file(s). Import runs in the background.`);
+      setMsg({ text: `Uploaded ${files.length} file(s). Import runs in the background.` });
       if (fileRef.current) fileRef.current.value = "";
       reloadJobs();
     } catch (e) {
-      setMsg((e as Error).message);
+      setMsg({ text: (e as Error).message, error: true });
     } finally {
       setBusy(false);
     }
@@ -258,12 +261,13 @@ function ImportCard() {
         Upload .fit activity files, or the .zip from Garmin Connect → Account → Data management → Export your data. Works without API access.
       </p>
       <div className="btn-row">
-        <input ref={fileRef} type="file" accept=".fit,.zip" multiple />
+        <input ref={fileRef} type="file" aria-label="Garmin files to import" accept=".fit,.zip" multiple />
         <button className="primary" disabled={busy} onClick={upload}>
           {busy ? "Uploading…" : "Upload"}
         </button>
       </div>
-      {msg && <p className="state">{msg}</p>}
+      <Note message={msg} />
+      <State error={jobs.error} onRetry={reloadJobs} />
       {jobs.data && jobs.data.length > 0 && (
         <div className="scroll-x">
           <table className="table small">
@@ -292,46 +296,65 @@ function ImportCard() {
   );
 }
 
+const asText = (v: Record<string, number>) => Object.fromEntries(Object.entries(v).map(([k, n]) => [k, String(n)]));
+
 function PreferencesCard() {
-  const { data, error } = useApi<Record<string, number>>("/api/settings");
-  const [values, setValues] = useState<Record<string, number>>({});
-  const [msg, setMsg] = useState<string | null>(null);
+  const { data, error, reload } = useApi<Record<string, number>>("/api/settings");
+  // Kept as typed, so an emptied field stays empty instead of turning into 0.
+  const [values, setValues] = useState<Record<string, string> | null>(null);
+  const [msg, setMsg] = useState<Message | null>(null);
   useEffect(() => {
-    if (data) setValues(data);
+    if (data) setValues(asText(data));
   }, [data]);
+  const valid = (k: string) => Number(values?.[k]) > 0 && Number.isFinite(Number(values?.[k]));
+  const allValid = Object.keys(SETTING_LABELS).every(valid);
 
   async function save() {
     try {
-      setValues(await api("/api/settings", { method: "PUT", body: JSON.stringify(values) }));
-      setMsg("Saved");
+      const numbers = Object.fromEntries(Object.keys(SETTING_LABELS).map((k) => [k, Number(values?.[k])]));
+      setValues(asText(await api<Record<string, number>>("/api/settings", { method: "PUT", body: JSON.stringify(numbers) })));
+      setMsg({ text: "Saved" });
     } catch (e) {
-      setMsg((e as Error).message);
+      setMsg({ text: (e as Error).message, error: true });
     }
   }
 
   return (
     <Card title="Preferences">
-      <State error={error} />
-      <div className="form-grid">
-        {Object.entries(SETTING_LABELS).map(([k, [label, unit]]) => (
-          <label key={k}>
-            {label} <span className="muted small">({unit})</span>
-            <input type="number" step="any" value={values[k] ?? ""} onChange={(e) => setValues({ ...values, [k]: +e.target.value })} />
-          </label>
-        ))}
-      </div>
-      <div className="btn-row">
-        <button className="primary" onClick={save}>
-          Save
-        </button>
-        {msg && <span className="muted">{msg}</span>}
-      </div>
+      <State error={error} loading={!data && !error} onRetry={reload} />
+      {values && (
+        <>
+          <div className="form-grid">
+            {Object.entries(SETTING_LABELS).map(([k, [label, unit]]) => (
+              <label key={k}>
+                {label} <span className="muted small">({unit})</span>
+                <input
+                  type="number"
+                  step="any"
+                  value={values[k] ?? ""}
+                  aria-invalid={!valid(k)}
+                  onChange={(e) => {
+                    setValues({ ...values, [k]: e.target.value });
+                    setMsg(null);
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="btn-row">
+            <button className="primary" disabled={!allValid} onClick={save}>
+              Save
+            </button>
+            {allValid ? <Note message={msg} /> : <Note message={{ text: "Enter a number above 0 in every field.", error: true }} />}
+          </div>
+        </>
+      )}
     </Card>
   );
 }
 
 function ClaudeConnectorCard() {
-  const { data } = useApi<{ enabled: boolean; url: string | null }>("/api/claude/connector");
+  const { data, error, reload } = useApi<{ enabled: boolean; url: string | null }>("/api/claude/connector");
   const [show, setShow] = useState(false);
   return (
     <Card title="Claude connector (claude.ai)">
@@ -339,6 +362,7 @@ function ClaudeConnectorCard() {
         Lets Claude read your Garmin data (read-only) in your own claude.ai chats, with your normal Claude login. Ask things like "review my last
         run" or "how was my sleep and recovery this month?".
       </p>
+      <State error={error} loading={!data && !error} onRetry={reload} />
       {data && !data.enabled && <p className="state">Off. Set MCP_SECRET in .env (from app.genkeys) and restart to turn it on.</p>}
       {data?.enabled && (
         <>
@@ -365,6 +389,7 @@ function ClaudeConnectorCard() {
 }
 
 export function Settings() {
+  useTitle("Settings");
   return (
     <>
       <div className="page-head">

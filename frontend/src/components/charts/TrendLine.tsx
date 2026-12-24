@@ -1,5 +1,5 @@
 import type { EChartsOption } from "echarts";
-import { Chart, axisStyle } from "../Chart";
+import { Chart, axisStyle, describe } from "../Chart";
 
 type Series = { name: string; key: string; type?: "line" | "bar"; yAxis?: number; area?: boolean };
 
@@ -39,6 +39,7 @@ export function TrendLine<T extends Record<string, unknown>>({
   return (
     <Chart
       height={height}
+      label={`Trend chart. ${series.map((s) => describe(s.name, rows.map((r) => r[s.key] as number | null))).join(". ")}.`}
       option={(c) => ({
         legend: series.length > 1 ? { top: 0, textStyle: { color: c.muted } } : undefined,
         grid: { left: 44, right: twoAxes ? 44 : 16, top: series.length > 1 ? 32 : 16, bottom: 28 },
