@@ -66,12 +66,29 @@ function LoadCard({ days, onDays }: { days: number; onDays: (d: number) => void 
 
 const km = (m: number) => `${Number((m / 1000).toFixed(2))} km`;
 
+/** What is still missing for a goal, or null when it is reached or there is no run to compare. */
+function goalGap(goal: Goal): string | null {
+  if (goal.best == null || goal.status === "achieved") return null;
+  if (goal.kind === "run_time") return `${fmt.time(goal.best - goal.target_s!)} to gain`;
+  return `${km(goal.distance_m - goal.best)} to go`;
+}
+
+function goalStatus(goal: Goal): string {
+  if (goal.status === "achieved") return "Achieved";
+  if (goal.status === "missed") return "Missed";
+  if (goal.days_left === 0) return "Last day";
+  return `${goal.days_left} ${goal.days_left === 1 ? "day" : "days"} left`;
+}
+
+function goalBest(goal: Goal): string {
+  if (goal.best == null) return "No matching run yet";
+  return `Best so far ${goal.kind === "run_time" ? fmt.time(goal.best) : km(goal.best)}`;
+}
+
 function GoalItem({ goal, onRemove }: { goal: Goal; onRemove: () => void }) {
-  const timed = goal.kind === "run_time";
-  const title = timed ? `${km(goal.distance_m)} in ${fmt.time(goal.target_s)}` : `Run ${km(goal.distance_m)} in one go`;
-  const best = goal.best == null ? "No matching run yet" : `Best so far ${timed ? fmt.time(goal.best) : km(goal.best)}`;
-  const gap = goal.best == null || goal.status === "achieved" ? null : timed ? `${fmt.time(goal.best - goal.target_s!)} to gain` : `${km(goal.distance_m - goal.best)} to go`;
-  const when = goal.status === "active" ? (goal.days_left === 0 ? "Last day" : `${goal.days_left} ${goal.days_left === 1 ? "day" : "days"} left`) : goal.status === "achieved" ? "Achieved" : "Missed";
+  const title = goal.kind === "run_time" ? `${km(goal.distance_m)} in ${fmt.time(goal.target_s)}` : `Run ${km(goal.distance_m)} in one go`;
+  const best = goalBest(goal);
+  const gap = goalGap(goal);
   return (
     <li className="goal">
       <div>
@@ -81,7 +98,7 @@ function GoalItem({ goal, onRemove }: { goal: Goal; onRemove: () => void }) {
           {gap && <span className="muted"> · {gap}</span>}
         </div>
       </div>
-      <span className={`goal-status ${goal.status}`}>{when}</span>
+      <span className={`goal-status ${goal.status}`}>{goalStatus(goal)}</span>
       <button className="link danger" onClick={onRemove} aria-label={`Remove goal: ${title}`}>
         Remove
       </button>

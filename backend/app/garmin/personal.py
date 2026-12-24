@@ -14,6 +14,7 @@ import json
 import logging
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -57,6 +58,15 @@ class RateLimited(PersonalApiError):
     pass
 
 
+@dataclass
+class _Tries:
+    """What one request has already tried."""
+
+    failed: int = 0
+    limited: int = 0
+    reauthed: bool = False
+
+
 class PersonalApi:
     """Minimal client: exchange the API key for a bearer token, then GET JSON."""
 
@@ -64,7 +74,7 @@ class PersonalApi:
         self.api_key = api_key.strip()
         self.pause = pause
         # Called with the wait in seconds before sleeping on HTTP 429 (to show it in the UI).
-        self.on_rate_limit: Callable[[float], None] | None3= None
+        self.on_rate_limit: Callable[[float], None] | None = None
         self.http = httpx.Client(base_url=base_url, timeout=60, transport=transport)
         self.bearer: str | None = None
 
@@ -87,40 +97,52 @@ class PersonalApi:
             retry_after = 0
         return min(max(retry_after, RATE_LIMIT_BACKOFF_S * 2**attempt), RATE_LIMIT_MAX_WAIT_S)
 
+    def _server_backoff(self, path: str, reason: object, tries: _Tries) -> None:
+        tries.failed += 1
+        log.warning("Garmin request to %s failed (%s); retry %d/%d", path, reason, tries.failed, SERVER_RETRIES)
+        time.sleep(SERVER_BACKOFF_S * 2 ** (tries.failed - 1))
+
+    def _send(self, path: str, params: dict | None, accept: str, tries: _Tries) -> httpx.Response | None:
+        """One attempt. None means the network failed and the request should be sent again."""
+        try:
+            return self.http.get(path, params=params, headers={"Authorization": f"Bearer {self.bearer}", "Accept": accept})
+        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            if tries.failed >= SERVER_RETRIES:
+                raise
+            self._server_backoff(path, exc, tries)
+            return None
+
+    def _wait_for_rate_limit(self, path: str, resp: httpx.Response, tries: _Tries) -> None:
+        if tries.limited >= RATE_LIMIT_RETRIES:
+            raise RateLimited("Garmin rate limit (HTTP 429) did not clear after several retries")
+        wait = self._wait_s(resp, tries.limited)
+        tries.limited += 1
+        log.warning("Garmin rate limit on %s; waiting %.0f s (retry %d/%d)", path, wait, tries.limited, RATE_LIMIT_RETRIES)
+        if self.on_rate_limit:
+            self.on_rate_limit(wait)
+        time.sleep(wait)
+
+    def _should_retry(self, path: str, resp: httpx.Response, tries: _Tries) -> bool:
+        """Wait or sign in again if that can fix the answer. False means the answer is final."""
+        if resp.status_code in SERVER_ERROR_STATUSES and tries.failed < SERVER_RETRIES:
+            self._server_backoff(path, f"HTTP {resp.status_code}", tries)
+            return True
+        if resp.status_code == 401 and not tries.reauthed:
+            self.authenticate()  # Token expired mid-sync.
+            tries.reauthed = True
+            return True
+        if resp.status_code == 429:
+            self._wait_for_rate_limit(path, resp, tries)
+            return True
+        return False
+
     def get(self, path: str, params: dict | None = None, accept: str = "application/json") -> Any:
         if not self.bearer:
             self.authenticate()
-        reauthed, limited, failed = False, 0, 0
-        while True:
-            try:
-                resp = self.http.get(path, params=params, headers={"Authorization": f"Bearer {self.bearer}", "Accept": accept})
-            except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                if failed >= SERVER_RETRIES:
-                    raise
-                failed += 1
-                log.warning("Garmin request to %s failed (%s); retry %d/%d", path, exc, failed, SERVER_RETRIES)
-                time.sleep(SERVER_BACKOFF_S * 2 ** (failed - 1))
-                continue
-            if resp.status_code in SERVER_ERROR_STATUSES and failed < SERVER_RETRIES:
-                failed += 1
-                log.warning("Garmin returned %d on %s; retry %d/%d", resp.status_code, path, failed, SERVER_RETRIES)
-                time.sleep(SERVER_BACKOFF_S * 2 ** (failed - 1))
-                continue
-            if resp.status_code == 401 and not reauthed:
-                self.authenticate()  # Token expired mid-sync.
-                reauthed = True
-                continue
-            if resp.status_code == 429:
-                if limited >= RATE_LIMIT_RETRIES:
-                    raise RateLimited("Garmin rate limit (HTTP 429) did not clear after several retries")
-                wait = self._wait_s(resp, limited)
-                log.warning("Garmin rate limit on %s; waiting %.0f s (retry %d/%d)", path, wait, limited + 1, RATE_LIMIT_RETRIES)
-                if self.on_rate_limit:
-                    self.on_rate_limit(wait)
-                time.sleep(wait)
-                limited += 1
-                continue
-            break
+        tries = _Tries()
+        resp = self._send(path, params, accept, tries)
+        while resp is None or self._should_retry(path, resp, tries):
+            resp = self._send(path, params, accept, tries)
         if resp.status_code in (204, 404):
             return None
         resp.raise_for_status()
@@ -198,10 +220,10 @@ def map_daily_summary(db: Session, s: dict) -> tuple[date, int] | None:
         resting_hr=_g(s, "heartRate", "restingValue"),
         calories=_g(s, "calories", "burnedTotal"),
         active_calories=_g(s, "calories", "burnedActive"),
-        stress_avg=stress if stress is not None and stress >= 0 else None,
+        stress_avg=n.valid_stress(stress),
         body_battery_high=_g(s, "bodyBattery", "maxValue"),
         body_battery_low=_g(s, "bodyBattery", "minValue"),
-        intensity_minutes=(moderate or 0) + 2 * (vigorous or 0) if moderate is not None or vigorous is not None else None,
+        intensity_minutes=n.intensity_minutes(moderate, vigorous),
     )
     return day, offset
 
@@ -261,6 +283,48 @@ def _parse_space_ts(value: str | None) -> datetime | None:
 # --- sync ---
 
 
+def _import_activity_file(db: Session, api: PersonalApi, activity_id: int) -> None:
+    """Download and import the original FIT file. Without it the activity keeps only its summary."""
+    try:
+        raw = api.get(f"/download-service/files/activity/{activity_id}", accept="application/zip, application/x-zip-compressed, application/octet-stream")
+        if raw:
+            import_zip(db, io.BytesIO(raw))
+    except PersonalApiError:  # Rate limit or rejected key: the next request would fail too.
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        log.warning("FIT download failed for activity %s; storing summary only", activity_id, exc_info=True)
+
+
+def _sync_activity(db: Session, api: PersonalApi, item: dict) -> bool:
+    start_utc = _parse_space_ts(item.get("startTimeGMT"))
+    if not start_utc:
+        return False
+    existing = db.query(Activity).filter(Activity.start_time == start_utc).one_or_none()
+    if existing is None or not existing.samples:
+        _import_activity_file(db, api, item.get("activityId"))
+    local = _parse_space_ts(item.get("startTimeLocal"))
+    n.upsert_activity(
+        db,
+        start_utc,
+        garmin_activity_id=item.get("activityId"),
+        name=item.get("activityName"),
+        activity_type=(_g(item, "activityType", "typeKey") or "other").lower(),
+        tz_offset_s=int((local - start_utc).total_seconds()) if local else None,
+        duration_s=item.get("duration"),
+        distance_m=item.get("distance"),
+        elevation_gain_m=item.get("elevationGain"),
+        avg_hr=item.get("averageHR"),
+        max_hr=item.get("maxHR"),
+        avg_speed_mps=item.get("averageSpeed"),
+        calories=item.get("calories"),
+        training_effect=item.get("aerobicTrainingEffect"),
+    )
+    db.commit()
+    return True
+
+
 def sync_activities(db: Session, api: PersonalApi, start: date, end: date) -> int:
     count, offset = 0, 0
     while True:
@@ -268,41 +332,7 @@ def sync_activities(db: Session, api: PersonalApi, start: date, end: date) -> in
             "/activitylist-service/activities/search/activities",
             {"start": offset, "limit": ACTIVITY_PAGE, "startDate": start.isoformat(), "endDate": end.isoformat()},
         ) or []
-        for item in page:
-            start_utc = _parse_space_ts(item.get("startTimeGMT"))
-            if not start_utc:
-                continue
-            existing = db.query(Activity).filter(Activity.start_time == start_utc).one_or_none()
-            if existing is None or not existing.samples:
-                try:
-                    raw = api.get(f"/download-service/files/activity/{item['activityId']}", accept="application/zip, application/x-zip-compressed, application/octet-stream")
-                    if raw:
-                        import_zip(db, io.BytesIO(raw))
-                except PersonalApiError:  # Rate limit or rejected key: the next request would fail too.
-                    db.rollback()
-                    raise
-                except Exception:
-                    db.rollback()
-                    log.warning("FIT download failed for activity %s; storing summary only", item.get("activityId"), exc_info=True)
-            local = _parse_space_ts(item.get("startTimeLocal"))
-            n.upsert_activity(
-                db,
-                start_utc,
-                garmin_activity_id=item.get("activityId"),
-                name=item.get("activityName"),
-                activity_type=(_g(item, "activityType", "typeKey") or "other").lower(),
-                tz_offset_s=int((local - start_utc).total_seconds()) if local else None,
-                duration_s=item.get("duration"),
-                distance_m=item.get("distance"),
-                elevation_gain_m=item.get("elevationGain"),
-                avg_hr=item.get("averageHR"),
-                max_hr=item.get("maxHR"),
-                avg_speed_mps=item.get("averageSpeed"),
-                calories=item.get("calories"),
-                training_effect=item.get("aerobicTrainingEffect"),
-            )
-            db.commit()
-            count += 1
+        count += sum(_sync_activity(db, api, item) for item in page)
         if len(page) < ACTIVITY_PAGE:
             return count
         offset += ACTIVITY_PAGE
@@ -317,39 +347,29 @@ class SyncStopped(PersonalApiError):
         self.failed_days = failed_days
 
 
-def sync(db: Session, api: PersonalApi, start: date, end: date, job: Job | None = None) -> dict:
-    """Pull [start, end].
+class _Progress:
+    """Shows the current step on the job, if there is one."""
 
-    Order: activities and range endpoints first (few requests), then the per-day
-    loop oldest to newest (3 requests per day). If Garmin stops us part-way, every
-    day before the failure is saved, so the rest is exactly "the last N days".
-    """
+    def __init__(self, db: Session, job: Job | None):
+        self.db, self.job, self.text = db, job, ""
 
-    def progress(text: str, pct: float) -> None:
-        if job:
-            job.detail, job.progress = text, round(pct, 1)
-            db.commit()
+    def step(self, text: str, pct: float) -> None:
+        self.text = text
+        if self.job:
+            self.job.detail, self.job.progress = text, round(pct, 1)
+            self.db.commit()
 
-    if job:
-        current = {"text": ""}
+    def waiting(self, seconds: float) -> None:
+        if self.job:
+            self.job.detail = f"Garmin rate limit: waiting {seconds:.0f} s, then continuing ({self.text})"
+            self.db.commit()
 
-        def waiting(seconds: float) -> None:
-            job.detail = f"Garmin rate limit: waiting {seconds:.0f} s, then continuing ({current['text']})"
-            db.commit()
 
-        api.on_rate_limit = waiting
-        _progress = progress
-
-        def progress(text: str, pct: float) -> None:  # noqa: F811 - remember the step for the wait message
-            current["text"] = text
-            _progress(text, pct)
-
-    progress("activities", 0)
-    activities = sync_activities(db, api, start, end)
-
+def _sync_ranges(db: Session, api: PersonalApi, start: date, end: date, progress: _Progress) -> None:
+    """Endpoints that return many days per request."""
     chunks = list(_chunks(start, end))
     for ci, (a, b) in enumerate(chunks):
-        progress(f"daily summaries {a}..{b}", 10 + 10 * ci / len(chunks))
+        progress.step(f"daily summaries {a}..{b}", 10 + 10 * ci / len(chunks))
         data = api.get("/usersummary-service/v2/dailysummaries", {"startDate": a.isoformat(), "endDate": b.isoformat()}) or {}
         for s in data.get("data") or []:
             map_daily_summary(db, s)
@@ -362,32 +382,53 @@ def sync(db: Session, api: PersonalApi, start: date, end: date, job: Job | None 
         n.upsert_user_metrics(db, end, fitness_age=round(fitness["fitnessAge"], 1))
         db.commit()
 
+
+def _sync_day(db: Session, api: PersonalApi, day: date, failed: list[str]) -> None:
+    """Heart rate, sleep and HRV of one day. Adds the day to `failed` if any of them failed."""
+    steps = [
+        ("heart rate", map_heart_rate, "/wellness-service/wellness/dailyHeartRate", {"date": day.isoformat()}),
+        ("sleep", map_sleep, "/sleep-service/sleep/dailySleep", {"date": day.isoformat()}),
+        ("HRV", map_hrv, f"/hrv-service/hrv/{day}", None),
+    ]
+    # Save each endpoint on its own, so one failing (for example an HRV 504) keeps the others.
+    for name, mapper, path, params in steps:
+        try:
+            mapper(db, api.get(path, params) or {})
+            db.commit()
+        except PersonalApiError:
+            db.rollback()
+            raise
+        except Exception as exc:
+            db.rollback()
+            log.warning("sync of %s failed for %s: %s", name, day, exc, exc_info=not isinstance(exc, httpx.HTTPError))
+            if day.isoformat() not in failed:
+                failed.append(day.isoformat())
+
+
+def sync(db: Session, api: PersonalApi, start: date, end: date, job: Job | None = None) -> dict:
+    """Pull [start, end].
+
+    Order: activities and range endpoints first (few requests), then the per-day
+    loop oldest to newest (3 requests per day). If Garmin stops us part-way, every
+    day before the failure is saved, so the rest is exactly "the last N days".
+    """
+    progress = _Progress(db, job)
+    if job:
+        api.on_rate_limit = progress.waiting
+
+    progress.step("activities", 0)
+    activities = sync_activities(db, api, start, end)
+    _sync_ranges(db, api, start, end, progress)
+
     days = (end - start).days + 1
     failed: list[str] = []
     for i in range(days):
         day = start + timedelta(days=i)
-        steps = [
-            ("heart rate", map_heart_rate, "/wellness-service/wellness/dailyHeartRate", {"date": day.isoformat()}),
-            ("sleep", map_sleep, "/sleep-service/sleep/dailySleep", {"date": day.isoformat()}),
-            ("HRV", map_hrv, f"/hrv-service/hrv/{day}", None),
-        ]
-        # Save each endpoint on its own, so one failing (for example an HRV 504) keeps the others.
-        for name, mapper, path, params in steps:
-            try:
-                mapper(db, api.get(path, params) or {})
-                db.commit()
-            except RateLimited as exc:
-                db.rollback()
-                raise SyncStopped(str(exc), day - timedelta(days=1) if i else None, failed) from exc
-            except PersonalApiError:
-                db.rollback()
-                raise
-            except Exception as exc:
-                db.rollback()
-                log.warning("sync of %s failed for %s: %s", name, day, exc, exc_info=not isinstance(exc, httpx.HTTPError))
-                if day.isoformat() not in failed:
-                    failed.append(day.isoformat())
-        progress(f"heart rate / sleep / HRV: day {i + 1}/{days} ({day})", 20 + 80 * (i + 1) / days)
+        try:
+            _sync_day(db, api, day, failed)
+        except RateLimited as exc:
+            raise SyncStopped(str(exc), day - timedelta(days=1) if i else None, failed) from exc
+        progress.step(f"heart rate / sleep / HRV: day {i + 1}/{days} ({day})", 20 + 80 * (i + 1) / days)
 
     return {"days": days, "failed_days": failed, "activities": activities}
 
@@ -406,6 +447,42 @@ def next_sync_marker(old: date | None, start: date, reached: date, failed_days: 
     return min([max(reached, old or reached), *retry])
 
 
+def _start_day(last_sync: date | None, days: int | None, end: date) -> date:
+    if days:
+        return end - timedelta(days=days - 1)
+    if last_sync:
+        return last_sync - timedelta(days=1)  # Re-pull the last day: it was partial.
+    return end - timedelta(days=DEFAULT_FIRST_SYNC_DAYS - 1)
+
+
+def _done_detail(stats: dict, old: date | None, start: date, end: date) -> str:
+    failed = f", {len(stats['failed_days'])} days failed" if stats["failed_days"] else ""
+    detail = f"{start} to {end}: {stats['days']} days, {stats['activities']} activities{failed}"
+    if old and start > old:
+        detail += f". Days from {old} to {start - timedelta(days=1)} may be missing; leave Days back empty and sync again to get them"
+    return detail
+
+
+def _record_stop(db: Session, exc: SyncStopped, start: date, end: date) -> str:
+    """Move the sync marker to where the sync stopped. Returns the text for the job."""
+    if not exc.done_through:
+        return "Garmin rate limit before any day was saved. Wait about an hour and try again, or use fewer Days back."
+    account = get_account(db)
+    account.personal_last_sync = next_sync_marker(
+        account.personal_last_sync, start, exc.done_through + timedelta(days=1), exc.failed_days, end
+    )
+    return (
+        f"Garmin rate limit. Data up to {exc.done_through} is saved. "
+        f"Wait about an hour, then Sync now with Days back = {(end - exc.done_through).days} to finish."
+    )
+
+
+def _error_detail(exc: Exception) -> str:
+    if isinstance(exc, RateLimited):
+        return "Garmin rate limit. Wait about an hour and try again, or use fewer Days back."
+    return (str(exc) if isinstance(exc, PersonalApiError) else f"{type(exc).__name__}: {exc}")[:2000]
+
+
 def run_sync_job(job_id: int, days: int | None) -> None:
     db = SessionLocal()
     job = db.get(Job, job_id)
@@ -418,12 +495,7 @@ def run_sync_job(job_id: int, days: int | None) -> None:
             raise PersonalApiError("No Garmin Personal API key saved")
         account = get_account(db)
         end = date.today()
-        if days:
-            start = end - timedelta(days=days - 1)
-        elif account.personal_last_sync:
-            start = account.personal_last_sync - timedelta(days=1)  # Re-pull the last day: it was partial.
-        else:
-            start = end - timedelta(days=DEFAULT_FIRST_SYNC_DAYS - 1)
+        start = _start_day(account.personal_last_sync, days, end)
 
         api = PersonalApi(key)
         stats = sync(db, api, start, end, job)
@@ -431,36 +503,17 @@ def run_sync_job(job_id: int, days: int | None) -> None:
         # Next incremental sync starts the day before this, so it retries failed days.
         account.personal_last_sync = next_sync_marker(old, start, end, stats["failed_days"], end)
         job.status, job.progress = "done", 100
-        failed = f", {len(stats['failed_days'])} days failed" if stats["failed_days"] else ""
-        job.detail = f"{start} to {end}: {stats['days']} days, {stats['activities']} activities{failed}"
-        if old and start > old:
-            job.detail += f". Days from {old} to {start - timedelta(days=1)} may be missing; leave Days back empty and sync again to get them"
+        job.detail = _done_detail(stats, old, start, end)
     except SyncStopped as exc:
         db.rollback()
         log.warning("personal sync stopped by rate limit: %s", exc)
         job = db.get(Job, job_id)
-        if exc.done_through:
-            account = get_account(db)
-            account.personal_last_sync = next_sync_marker(
-                account.personal_last_sync, start, exc.done_through + timedelta(days=1), exc.failed_days, end
-            )
-            remaining = (end - exc.done_through).days
-            job.detail = (
-                f"Garmin rate limit. Data up to {exc.done_through} is saved. "
-                f"Wait about an hour, then Sync now with Days back = {remaining} to finish."
-            )
-        else:
-            job.detail = "Garmin rate limit before any day was saved. Wait about an hour and try again, or use fewer Days back."
-        job.status = "error"
+        job.status, job.detail = "error", _record_stop(db, exc, start, end)
     except Exception as exc:
         db.rollback()
         log.exception("personal sync failed")
         job = db.get(Job, job_id)
-        if isinstance(exc, RateLimited):
-            job.detail = "Garmin rate limit. Wait about an hour and try again, or use fewer Days back."
-        else:
-            job.detail = (str(exc) if isinstance(exc, PersonalApiError) else f"{type(exc).__name__}: {exc}")[:2000]
-        job.status = "error"
+        job.status, job.detail = "error", _error_detail(exc)
     finally:
         if api:
             api.close()

@@ -45,11 +45,35 @@ def _deg(value):
     return value * SEMICIRCLE_TO_DEG if isinstance(value, int) else value
 
 
+def _tz_offset(frame) -> int | None:
+    """Seconds east of UTC, to the quarter hour, from an `activity` message."""
+    ts, local = _get(frame, "timestamp"), _get(frame, "local_timestamp")
+    if not isinstance(ts, datetime) or local is None:
+        return None
+    local_dt = local if isinstance(local, datetime) else datetime(1989, 12, 31) + timedelta(seconds=int(local))
+    return round((local_dt.replace(tzinfo=None) - _naive_utc(ts)).total_seconds() / 900) * 900
+
+
+def _sample(frame) -> dict | None:
+    ts = _naive_utc(_get(frame, "timestamp"))
+    if ts is None:
+        return None
+    return {
+        "ts": ts,
+        "lat": _deg(_get(frame, "position_lat")),
+        "lon": _deg(_get(frame, "position_long")),
+        "hr": _get(frame, "heart_rate"),
+        "speed_mps": _get(frame, "enhanced_speed", "speed"),
+        "cadence": _get(frame, "cadence"),
+        "altitude_m": _get(frame, "enhanced_altitude", "altitude"),
+    }
+
+
 def import_fit(db: Session, fileobj: IO[bytes]) -> bool:
     """Import one FIT activity file. Returns False if the file has no activity session."""
     session = None
     tz_offset = None  # Unknown: keeps an offset stored earlier
-    records: list[dict] = []
+    records: list[dict | None] = []
     with fitdecode.FitReader(fileobj, check_crc=fitdecode.CrcCheck.WARN) as fit:
         for frame in fit:
             if not isinstance(frame, fitdecode.FitDataMessage):
@@ -57,25 +81,10 @@ def import_fit(db: Session, fileobj: IO[bytes]) -> bool:
             if frame.name == "session" and session is None:
                 session = frame
             elif frame.name == "activity":
-                ts, local = _get(frame, "timestamp"), _get(frame, "local_timestamp")
-                if isinstance(ts, datetime) and local is not None:
-                    local_dt = local if isinstance(local, datetime) else datetime(1989, 12, 31) + timedelta(seconds=int(local))
-                    tz_offset = round((local_dt.replace(tzinfo=None) - _naive_utc(ts)).total_seconds() / 900) * 900
+                offset = _tz_offset(frame)
+                tz_offset = tz_offset if offset is None else offset
             elif frame.name == "record":
-                ts = _naive_utc(_get(frame, "timestamp"))
-                if ts is None:
-                    continue
-                records.append(
-                    dict(
-                        ts=ts,
-                        lat=_deg(_get(frame, "position_lat")),
-                        lon=_deg(_get(frame, "position_long")),
-                        hr=_get(frame, "heart_rate"),
-                        speed_mps=_get(frame, "enhanced_speed", "speed"),
-                        cadence=_get(frame, "cadence"),
-                        altitude_m=_get(frame, "enhanced_altitude", "altitude"),
-                    )
-                )
+                records.append(_sample(frame))
     if session is None:
         return False
     start = _naive_utc(_get(session, "start_time"))
@@ -85,7 +94,7 @@ def import_fit(db: Session, fileobj: IO[bytes]) -> bool:
     n.upsert_activity(
         db,
         start,
-        samples=records,
+        samples=[r for r in records if r is not None],
         activity_type=str(sport).lower() if sport is not None else "other",
         tz_offset_s=tz_offset,
         duration_s=_get(session, "total_timer_time", "total_elapsed_time"),
@@ -117,6 +126,20 @@ def _parse_ts(value) -> datetime | None:
     return datetime.fromisoformat(str(value).replace("Z", "")[:19])
 
 
+def _average_stress(row: dict) -> float | None:
+    aggregators = (row.get("allDayStress") or {}).get("aggregatorList", [])
+    total = next((a.get("averageStressLevel") for a in aggregators if a.get("type") == "TOTAL"), row.get("averageStressLevel"))
+    return n.valid_stress(total)
+
+
+def _body_battery(row: dict) -> dict:
+    stats = (row.get("bodyBattery") or {}).get("bodyBatteryStatList", [])
+    values = {s.get("bodyBatteryStatType"): s.get("statsValue") for s in stats}
+    values.setdefault("HIGHEST", row.get("bodyBatteryHighestValue"))
+    values.setdefault("LOWEST", row.get("bodyBatteryLowestValue"))
+    return values
+
+
 def import_uds(db: Session, rows: list[dict]) -> dict[date, int]:
     """Daily summaries from the export (`UDSFile*.json`) or the live Garmin Connect
     `usersummary` endpoint, which use mostly the same field names.
@@ -129,14 +152,7 @@ def import_uds(db: Session, rows: list[dict]) -> dict[date, int]:
         gmt, local = _parse_ts(row.get("wellnessStartTimeGmt")), _parse_ts(row.get("wellnessStartTimeLocal"))
         if gmt and local:
             offsets[day] = int((local - gmt).total_seconds())
-        stress = next(
-            (a.get("averageStressLevel") for a in (row.get("allDayStress") or {}).get("aggregatorList", []) if a.get("type") == "TOTAL"),
-            row.get("averageStressLevel"),
-        )
-        bb = {s.get("bodyBatteryStatType"): s.get("statsValue") for s in (row.get("bodyBattery") or {}).get("bodyBatteryStatList", [])}
-        bb.setdefault("HIGHEST", row.get("bodyBatteryHighestValue"))
-        bb.setdefault("LOWEST", row.get("bodyBatteryLowestValue"))
-        moderate, vigorous = row.get("moderateIntensityMinutes"), row.get("vigorousIntensityMinutes")
+        bb = _body_battery(row)
         n.upsert_daily(
             db,
             day,
@@ -145,10 +161,10 @@ def import_uds(db: Session, rows: list[dict]) -> dict[date, int]:
             calories=row.get("totalKilocalories"),
             active_calories=row.get("activeKilocalories"),
             distance_m=row.get("totalDistanceMeters"),
-            stress_avg=stress if stress is not None and stress >= 0 else None,
+            stress_avg=_average_stress(row),
             body_battery_high=bb.get("HIGHEST"),
             body_battery_low=bb.get("LOWEST"),
-            intensity_minutes=(moderate or 0) + 2 * (vigorous or 0) if moderate is not None or vigorous is not None else None,
+            intensity_minutes=n.intensity_minutes(row.get("moderateIntensityMinutes"), row.get("vigorousIntensityMinutes")),
         )
     return offsets
 
@@ -183,33 +199,44 @@ def import_sleep(db: Session, rows: list[dict], offsets: dict[date, int]) -> Non
         )
 
 
+def _import_fit_entry(db: Session, zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> int:
+    """Import one FIT file of an archive. Returns the number of activities (0 or 1)."""
+    try:
+        with zf.open(info) as fh:
+            imported = import_fit(db, io.BytesIO(fh.read()))
+        if imported:
+            db.commit()
+        return int(imported)
+    except Exception:
+        db.rollback()
+        log.warning("skipping unreadable FIT %s", info.filename, exc_info=True)
+        return 0
+
+
+def _json_rows(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[dict]:
+    with zf.open(info) as fh:
+        data = json.load(fh)
+    return [r for r in (data if isinstance(data, list) else [data]) if isinstance(r, dict)]
+
+
 def import_zip(db: Session, fileobj: IO[bytes], stats: dict | None = None) -> dict:
     stats = stats if stats is not None else {"activities": 0, "days": 0, "sleeps": 0}
     uds_rows: list[dict] = []
     sleep_rows: list[dict] = []
     with zipfile.ZipFile(fileobj) as zf:
         for info in zf.infolist():
-            name = PurePosixPath(info.filename).name
-            lower = name.lower()
+            name = PurePosixPath(info.filename).name.lower()
             if info.is_dir() or name.startswith("."):
                 continue
-            if lower.endswith(".fit"):
-                try:
-                    with zf.open(info) as fh:
-                        if import_fit(db, io.BytesIO(fh.read())):
-                            stats["activities"] += 1
-                            db.commit()
-                except Exception:
-                    db.rollback()
-                    log.warning("skipping unreadable FIT %s", info.filename, exc_info=True)
-            elif lower.endswith(".zip"):
+            if name.endswith(".fit"):
+                stats["activities"] += _import_fit_entry(db, zf, info)
+            elif name.endswith(".zip"):
                 with zf.open(info) as fh:
                     import_zip(db, io.BytesIO(fh.read()), stats)
-            elif lower.endswith(".json") and ("udsfile" in lower or "sleepdata" in lower):
-                with zf.open(info) as fh:
-                    data = json.load(fh)
-                rows = data if isinstance(data, list) else [data]
-                (uds_rows if "udsfile" in lower else sleep_rows).extend(r for r in rows if isinstance(r, dict))
+            elif name.endswith(".json") and "udsfile" in name:
+                uds_rows += _json_rows(zf, info)
+            elif name.endswith(".json") and "sleepdata" in name:
+                sleep_rows += _json_rows(zf, info)
     offsets = import_uds(db, uds_rows)
     import_sleep(db, sleep_rows, offsets)
     db.commit()

@@ -21,6 +21,18 @@ def utc_from_epoch(seconds: float | int | None) -> datetime | None:
     return datetime.fromtimestamp(seconds, tz=timezone.utc).replace(tzinfo=None)
 
 
+def intensity_minutes(moderate: float | None, vigorous: float | None) -> float | None:
+    """Garmin counts vigorous minutes twice."""
+    if moderate is None and vigorous is None:
+        return None
+    return (moderate or 0) + 2 * (vigorous or 0)
+
+
+def valid_stress(value: float | None) -> float | None:
+    """Garmin sends a negative number when it could not measure stress."""
+    return value if value is not None and value >= 0 else None
+
+
 def _apply(obj: Any, values: dict[str, Any]) -> None:
     for key, value in values.items():
         if value is not None:

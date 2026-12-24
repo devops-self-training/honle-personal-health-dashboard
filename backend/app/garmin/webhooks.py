@@ -23,6 +23,8 @@ from app.models import RawPayload
 log = logging.getLogger(__name__)
 router = APIRouter()
 
+ACCOUNT_EVENTS = ("deregistrations", "userPermissionsChange")
+
 
 def _items(body: dict, summary_type: str) -> list[dict]:
     """Payloads are `{"<summaryType>": [items...]}`; fall back to the first list found."""
@@ -44,37 +46,39 @@ def _apply_account_events(db: Session, summary_type: str, items: list[dict]) -> 
             account.permissions = item.get("permissions")
 
 
+def _fetch_items(db: Session, item: dict, summary_type: str) -> list[dict]:
+    """The item itself, or in ping mode the data behind its callback URL."""
+    if "callbackURL" not in item:
+        return [item]
+    resp = httpx.get(item["callbackURL"], headers={"Authorization": f"Bearer {oauth.access_token(db)}"}, timeout=60)
+    resp.raise_for_status()
+    fetched = resp.json()
+    return fetched if isinstance(fetched, list) else _items(fetched, summary_type)
+
+
+def _apply_data(db: Session, summary_type: str, items: list[dict]) -> None:
+    account = oauth.get_account(db)
+    handler = HANDLERS.get(summary_type)
+    for item in items:
+        # Drop data for any user other than the connected account (or all data before connecting).
+        if not account.garmin_user_id or str(item.get("userId")) != account.garmin_user_id:
+            log.warning("ignoring %s item for unknown userId %s", summary_type, item.get("userId"))
+            continue
+        fetched = _fetch_items(db, item, summary_type)
+        if handler:
+            for data in fetched:
+                handler(db, data)
+
+
 def process_payload(raw_id: int) -> None:
     db = SessionLocal()
     try:
         raw = db.get(RawPayload, raw_id)
-        summary_type = raw.summary_type
-        items = _items(raw.body, summary_type)
-        account = oauth.get_account(db)
-
-        if summary_type in ("deregistrations", "userPermissionsChange"):
-            _apply_account_events(db, summary_type, items)
+        items = _items(raw.body, raw.summary_type)
+        if raw.summary_type in ACCOUNT_EVENTS:
+            _apply_account_events(db, raw.summary_type, items)
         else:
-            handler = HANDLERS.get(summary_type)
-            for item in items:
-                # Drop data for any user other than the connected account (or all data before connecting).
-                if not account.garmin_user_id or str(item.get("userId")) != account.garmin_user_id:
-                    log.warning("ignoring %s item for unknown userId %s", summary_type, item.get("userId"))
-                    continue
-                if "callbackURL" in item:  # Ping mode: fetch the data ourselves.
-                    resp = httpx.get(
-                        item["callbackURL"],
-                        headers={"Authorization": f"Bearer {oauth.access_token(db)}"},
-                        timeout=60,
-                    )
-                    resp.raise_for_status()
-                    fetched = resp.json()
-                    fetched_items = fetched if isinstance(fetched, list) else _items(fetched, summary_type)
-                else:
-                    fetched_items = [item]
-                if handler:
-                    for fi in fetched_items:
-                        handler(db, fi)
+            _apply_data(db, raw.summary_type, items)
         raw.processed = True
         db.commit()
     except Exception as exc:  # Keep the raw row; mark the error for replay.
@@ -93,7 +97,7 @@ async def receive(secret: str, summary_type: str, request: Request, background: 
     expected = get_settings().webhook_secret
     if not expected or not hmac.compare_digest(secret, expected):
         raise HTTPException(status_code=404)
-    known = set(HANDLERS) | IGNORED | {"deregistrations", "userPermissionsChange"}
+    known = set(HANDLERS) | IGNORED | set(ACCOUNT_EVENTS)
     if summary_type not in known:
         raise HTTPException(status_code=404)
     body = await request.json()
