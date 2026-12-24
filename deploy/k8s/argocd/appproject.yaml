@@ -1,0 +1,15 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: honle-health
+  namespace: argocd
+spec:
+  description: Personal health dashboard
+  sourceRepos:
+    - https://github.com/devops-self-training/honle-personal-health-dashboard.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: honle-health
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
