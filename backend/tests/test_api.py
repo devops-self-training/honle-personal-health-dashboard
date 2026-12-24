@@ -65,7 +65,7 @@ def test_settings_roundtrip(authed):
 def test_garmin_status(authed):
     s = authed.get("/api/garmin/status").json()
     assert s["connected"] is False
-    assert s["webhooks"]["dailies"] == "https://example.test/garmin/push/hook-secret/dailies"
+    assert s["portal"]["webhooks"]["dailies"] == "https://example.test/garmin/push/hook-secret/dailies"
 
 
 def test_startup_fails_interrupted_jobs(db):

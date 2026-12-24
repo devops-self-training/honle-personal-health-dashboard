@@ -5,7 +5,7 @@ from sqlalchemy import inspect
 
 
 def row(obj: Any, **extra) -> dict:
-    out = {c.key: getattr(obj, c.key) for c in inspect(obj).mapper.column_attrs}
+    out = {c.key: getattr(obj, c.key) for c in inspect(obj).mapper.column_attrs if c.key != "user_id"}
     out.update(extra)
     return out
 

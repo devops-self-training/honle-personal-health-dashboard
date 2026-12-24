@@ -1,6 +1,5 @@
 from functools import lru_cache
 
-from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,8 +10,10 @@ class Settings(BaseSettings):
 
     # Signs session cookies. Generate with `python -m app.genkeys`.
     secret_key: str = "change-me"
-    # Encrypts Garmin OAuth tokens at rest (Fernet key).
+    # Encrypts Garmin keys and tokens at rest. Comma-separated Fernet keys, newest first (see app/rotate_keys.py).
     fernet_key: str = ""
+    # Email of the first admin. Data from before multi-user support goes to this user.
+    owner_email: str = ""
     admin_username: str = "admin"
     # argon2 hash. Generate with `python -m app.hashpw`.
     admin_password_hash: str = ""
@@ -29,15 +30,6 @@ class Settings(BaseSettings):
     garmin_authorize_url: str = "https://connect.garmin.com/oauth2Confirm"
     garmin_token_url: str = "https://diauth.garmin.com/di-oauth2-service/oauth/token"
     garmin_api_base: str = "https://apis.garmin.com"
-
-    # Optional Garmin Connect Personal API key (same name as Garmin's own client uses).
-    # A key saved in Settings takes precedence and is stored encrypted.
-    # GARMIN_TOKEN is accepted as an older name for the same setting.
-    garmin_personal_api_key: str = Field("", validation_alias=AliasChoices("GARMIN_PERSONAL_API_KEY", "GARMIN_TOKEN"))
-
-    # Secret path segment for the read-only MCP connector used by claude.ai.
-    # Empty disables the connector. Generate with `python -m app.genkeys`.
-    mcp_secret: str = ""
 
     # Optional LLM reviews through Cloudflare Workers AI. Off unless both are set.
     # Token: "Workers AI" template, or a custom token with Workers AI Read and Edit.

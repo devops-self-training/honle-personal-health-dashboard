@@ -35,7 +35,11 @@ def update(db: Session, values: dict[str, float]) -> dict[str, float]:
         if not math.isfinite(value) or value <= 0:
             raise ValueError(f"{key} must be a number above 0")
     for key, value in values.items():
-        db.merge(Setting(key=key, value=str(float(value))))
+        row = db.get(Setting, key)
+        if row is None:
+            row = Setting(key=key)
+            db.add(row)
+        row.value = str(float(value))
     db.commit()
     return get_all(db)
 

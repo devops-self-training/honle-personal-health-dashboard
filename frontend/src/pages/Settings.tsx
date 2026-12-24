@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card, State } from "../components/Card";
 import { Note, type Message } from "../components/Note";
+import { AccountCard, AiReviewsCard } from "../components/AccountCards";
+import { UsersCard } from "../components/UsersCard";
 import { api } from "../lib/api";
 import { fmt } from "../lib/format";
 import type { Job } from "../lib/types";
+import { useMe } from "../lib/me";
+import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
 import { useTitle } from "../lib/useTitle";
 
@@ -13,10 +17,8 @@ type GarminStatus = {
   connected: boolean;
   garmin_user_id: string | null;
   permissions: string[] | null;
-  redirect_uri: string;
-  webhooks: Record<string, string>;
-  payload_counts: Record<string, number>;
-  payload_errors: number;
+  /** Only for admins. */
+  portal: { redirect_uri: string; webhooks: Record<string, string>; payload_counts: Record<string, number>; payload_errors: number } | null;
 };
 
 const SETTING_LABELS: Record<string, [string, string]> = {
@@ -59,7 +61,7 @@ function SyncProgress({ poke }: { poke: number }) {
 }
 
 function PersonalApiCard() {
-  const { data: s, error, reload } = useApi<{ has_key: boolean; source: string | null; last_sync: string | null }>("/api/personal/status");
+  const { data: s, error, reload } = useApi<{ has_key: boolean; last_sync: string | null }>("/api/personal/status");
   const [key, setKey] = useState("");
   const [days, setDays] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,7 +105,7 @@ function PersonalApiCard() {
       <State error={error} loading={!s && !error} onRetry={reload} />
       {s && (
         <p>
-          Status: <b>{s.has_key ? `Key saved${s.source === "env" ? " (from .env)" : ""}` : "No key"}</b>
+          Status: <b>{s.has_key ? "Key saved" : "No key"}</b>
           {s.last_sync && <span className="muted"> · last sync {fmt.date(s.last_sync)}</span>}
         </p>
       )}
@@ -121,7 +123,7 @@ function PersonalApiCard() {
         <button className="primary" disabled={busy || key.trim().length < 10} onClick={save}>
           {s?.has_key ? "Replace key" : "Save key"}
         </button>
-        {s?.source === "settings" && (
+        {s?.has_key && (
           <button className="danger" disabled={busy} onClick={remove}>
             Remove key
           </button>
@@ -144,11 +146,40 @@ function PersonalApiCard() {
   );
 }
 
+function PortalSetup({ portal }: { portal: NonNullable<GarminStatus["portal"]> }) {
+  const [open, setOpen] = useState(false);
+  const counts = Object.entries(portal.payload_counts);
+  const webhooks = Object.entries(portal.webhooks);
+  return (
+    <>
+      {counts.length > 0 && <p className="muted small">Received for all users: {counts.map(([k, v]) => `${k} ${v}`).join(" · ")}</p>}
+      <button className="link" onClick={() => setOpen(!open)}>
+        {open ? "Hide" : "Show"} Garmin portal setup values
+      </button>
+      {open && (
+        <div className="hooks">
+          <p className="small">
+            Redirect URL: <code>{portal.redirect_uri}</code>
+          </p>
+          <p className="small">Push endpoint URLs (keep them private, they contain your webhook secret):</p>
+          <ul className="small">
+            {webhooks.map(([k, v]) => (
+              <li key={k}>
+                <b>{k}</b>: <code>{v}</code>
+              </li>
+            ))}
+          </ul>
+          {!webhooks.length && <p className="state error">WEBHOOK_SECRET is not set in .env.</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
 function GarminCard() {
   const { data: s, error, reload } = useApi<GarminStatus>("/api/garmin/status");
   const [msg, setMsg] = useState<Message | null>(null);
   const [params] = useSearchParams();
-  const [showHooks, setShowHooks] = useState(false);
 
   async function act(path: string, confirmText?: string) {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -173,7 +204,7 @@ function GarminCard() {
         <>
           <p>
             Status: <b>{s.connected ? `Connected (user ${s.garmin_user_id})` : "Not connected"}</b>
-            {!s.configured && <span className="muted"> · Set GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET in .env first.</span>}
+            {!s.configured && <span className="muted"> · {s.portal ? "Set GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET in .env first." : "Not available on this server yet."}</span>}
           </p>
           <div className="btn-row">
             {!s.connected && (
@@ -182,7 +213,7 @@ function GarminCard() {
               </button>
             )}
             {s.connected && <button onClick={() => act("/api/garmin/backfill")}>Request history backfill</button>}
-            {s.payload_errors > 0 && <button onClick={() => act("/api/garmin/replay")}>Retry {s.payload_errors} failed payloads</button>}
+            {s.portal && s.portal.payload_errors > 0 && <button onClick={() => act("/api/garmin/replay")}>Retry {s.portal.payload_errors} failed payloads</button>}
             {s.connected && (
               <button className="danger" onClick={() => act("/api/garmin/disconnect", "Disconnect Garmin? New data stops arriving. Stored data stays.")}>
                 Disconnect
@@ -190,30 +221,7 @@ function GarminCard() {
             )}
           </div>
           <Note message={msg} />
-          {Object.keys(s.payload_counts).length > 0 && (
-            <p className="muted small">
-              Received: {Object.entries(s.payload_counts).map(([k, v]) => `${k} ${v}`).join(" · ")}
-            </p>
-          )}
-          <button className="link" onClick={() => setShowHooks(!showHooks)}>
-            {showHooks ? "Hide" : "Show"} Garmin portal setup values
-          </button>
-          {showHooks && (
-            <div className="hooks">
-              <p className="small">
-                Redirect URL: <code>{s.redirect_uri}</code>
-              </p>
-              <p className="small">Push endpoint URLs (keep them private, they contain your webhook secret):</p>
-              <ul className="small">
-                {Object.entries(s.webhooks).map(([k, v]) => (
-                  <li key={k}>
-                    <b>{k}</b>: <code>{v}</code>
-                  </li>
-                ))}
-              </ul>
-              {!Object.keys(s.webhooks).length && <p className="state error">WEBHOOK_SECRET is not set in .env.</p>}
-            </div>
-          )}
+          {s.portal && <PortalSetup portal={s.portal} />}
         </>
       )}
     </Card>
@@ -354,34 +362,58 @@ function PreferencesCard() {
 }
 
 function ClaudeConnectorCard() {
-  const { data, error, reload } = useApi<{ enabled: boolean; url: string | null }>("/api/claude/connector");
-  const [show, setShow] = useState(false);
+  const { data, error, reload } = useApi<{ enabled: boolean }>("/api/claude/connector");
+  const [url, setUrl] = useState<string | null>(null);
+  const { busy, message, run } = useAction();
+
+  const create = () => {
+    if (data?.enabled && !window.confirm("Create a new URL? The current one stops working, and you must update the connector in claude.ai.")) return;
+    run(async () => setUrl((await api<{ url: string }>("/api/claude/connector", { method: "POST" })).url), "Copy the URL now. It is not shown again.").then(reload);
+  };
+  const remove = () => {
+    if (!window.confirm("Turn off the connector? Claude can no longer read your data.")) return;
+    setUrl(null);
+    run(() => api("/api/claude/connector", { method: "DELETE" }), "Connector turned off.").then(reload);
+  };
+
   return (
     <Card title="Claude connector (claude.ai)">
       <p className="muted small">
-        Lets Claude read your Garmin data (read-only) in your own claude.ai chats, with your normal Claude login. Ask things like "review my last
-        run" or "how was my sleep and recovery this month?".
+        Lets Claude read your Garmin data in your own claude.ai chats, with your normal Claude login. It can also save a review when you ask for that. Ask
+        things like "review my last run" or "how was my sleep and recovery this month?".
       </p>
       <State error={error} loading={!data && !error} onRetry={reload} />
-      {data && !data.enabled && <p className="state">Off. Set MCP_SECRET in .env (from app.genkeys) and restart to turn it on.</p>}
-      {data?.enabled && (
+      {data && (
         <>
+          <p>
+            Status: <b>{data.enabled ? "On" : "Off"}</b>
+          </p>
+          <div className="btn-row">
+            <button className={data.enabled ? undefined : "primary"} disabled={busy} onClick={create}>
+              {data.enabled ? "Create a new URL" : "Create connector URL"}
+            </button>
+            {data.enabled && (
+              <button className="danger" disabled={busy} onClick={remove}>
+                Turn off
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      <Note message={message} />
+      {url && (
+        <>
+          <p className="small">
+            <code>{url}</code>
+            <br />
+            <span className="muted">Anyone with this URL can read your health data. Keep it private.</span>
+          </p>
           <ol className="small steps">
             <li>The site must be reachable on a public HTTPS domain (claude.ai cannot reach localhost).</li>
             <li>In claude.ai: Settings → Connectors → Add custom connector.</li>
-            <li>Name it "My Garmin", paste the URL below, and add it. Leave OAuth fields empty.</li>
+            <li>Name it "My Garmin", paste the URL, and add it. Leave OAuth fields empty.</li>
             <li>In a chat, enable the connector from the tools menu, then ask for a review.</li>
           </ol>
-          <button className="link" onClick={() => setShow(!show)}>
-            {show ? "Hide" : "Show"} connector URL
-          </button>
-          {show && (
-            <p className="small">
-              <code>{data.url}</code>
-              <br />
-              <span className="muted">Anyone with this URL can read your health data. Keep it private; change MCP_SECRET to revoke it.</span>
-            </p>
-          )}
         </>
       )}
     </Card>
@@ -390,6 +422,7 @@ function ClaudeConnectorCard() {
 
 export function Settings() {
   useTitle("Settings");
+  const me = useMe();
   return (
     <>
       <div className="page-head">
@@ -400,6 +433,9 @@ export function Settings() {
       <ImportCard />
       <GarminCard />
       <PreferencesCard />
+      <AiReviewsCard />
+      {me.role === "admin" && <UsersCard />}
+      <AccountCard />
     </>
   );
 }

@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.db import open_session
 from app.garmin import oauth
 from app.models import Job
 
@@ -34,9 +34,9 @@ def windows(days: int, now: datetime | None = None) -> list[tuple[int, int]]:
     return out
 
 
-def run_backfill(job_id: int, days: int) -> None:
+def run_backfill(job_id: int, user_id: int, days: int) -> None:
     s = get_settings()
-    db = SessionLocal()
+    db = open_session(user_id)
     job = db.get(Job, job_id)
     try:
         job.status = "running"

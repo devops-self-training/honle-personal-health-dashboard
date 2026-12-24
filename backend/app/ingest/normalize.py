@@ -42,7 +42,7 @@ def _apply(obj: Any, values: dict[str, Any]) -> None:
 def _upsert(db: Session, model: type, pk: Any, values: dict[str, Any]):
     obj = db.get(model, pk)
     if obj is None:
-        pk_name = model.__mapper__.primary_key[0].key
+        pk_name = model.__mapper__.primary_key[-1].key  # The first is user_id, which the session fills in.
         obj = model(**{pk_name: pk})
         db.add(obj)
     _apply(obj, values)

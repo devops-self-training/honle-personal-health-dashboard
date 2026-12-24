@@ -1,6 +1,7 @@
 from datetime import date, datetime
 
-from app.models import Activity, DailySummary, HrHourly, RawPayload, Sleep, BodyComp, Hrv
+from app.db import system_session
+from app.models import Activity, BodyComp, DailySummary, HrHourly, Hrv, RawPayload, Sleep
 
 URL = "/garmin/push/hook-secret"
 
@@ -37,8 +38,9 @@ def test_dailies_stored_and_normalised(client, db, connected):
     r = client.post(f"{URL}/dailies", json=DAILY)
     assert r.status_code == 200
     db.expire_all()
-    raw = db.query(RawPayload).one()
-    assert raw.processed and raw.error is None
+    with system_session() as system:
+        raw = system.query(RawPayload).one()
+    assert raw.processed and raw.error is None and raw.user_id == db.user_id
     d = db.get(DailySummary, date(2026, 12, 1))
     assert d.steps == 12034 and d.resting_hr == 52 and d.calories == 2300
     assert d.intensity_minutes == 40  # 20 moderate + 2 * 10 vigorous

@@ -9,19 +9,20 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFi
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import user_settings
+from app import user_settings, users
 from app.api.common import row
-from app.auth import require_user
+from app.auth import get_db, get_system_db, require_user
 from app.config import get_settings
-from app.db import SessionLocal, get_db
+from app.db import open_session, system_session
 from app.garmin import oauth, personal
 from app.garmin.backfill import BACKFILL_TYPES, run_backfill
 from app.garmin.mapping import HANDLERS
-from app.garmin.webhooks import process_payload
+from app.garmin.webhooks import ACCOUNT_EVENTS, process_payload
 from app.ingest.fit import import_file
-from app.models import Job, RawPayload
+from app.models import Job, RawPayload, User
 
 router = APIRouter(dependencies=[Depends(require_user)])
 
@@ -43,8 +44,8 @@ def put_user_settings(values: dict[str, float], db: Session = Depends(get_db)):
         raise HTTPException(400, str(exc)) from None
 
 
-def _run_import(job_id: int, path: str) -> None:
-    db = SessionLocal()
+def _run_import(job_id: int, user_id: int, path: str) -> None:
+    db = open_session(user_id)
     job = db.get(Job, job_id)
     try:
         job.status = "running"
@@ -75,7 +76,7 @@ def upload(file: UploadFile, background: BackgroundTasks, db: Session = Depends(
     job = Job(kind="import", detail=name)
     db.add(job)
     db.commit()
-    background.add_task(_run_import, job.id, str(dest))
+    background.add_task(_run_import, job.id, job.user_id, str(dest))
     return row(job)
 
 
@@ -84,25 +85,34 @@ def jobs(db: Session = Depends(get_db)):
     return [row(j) for j in db.query(Job).order_by(Job.id.desc()).limit(20)]
 
 
-@router.get("/api/garmin/status")
-def garmin_status(db: Session = Depends(get_db)):
+def _portal_status() -> dict:
+    """Setup values for the Garmin portal and payload counts of all users. The URLs contain a secret."""
     s = get_settings()
-    account = oauth.get_account(db)
-    db.commit()
     base = s.public_base_url.rstrip("/")
-    counts = dict(db.query(RawPayload.summary_type, func.count()).group_by(RawPayload.summary_type).all())
-    errors = db.query(func.count()).select_from(RawPayload).filter(RawPayload.error.isnot(None)).scalar()
-    webhook_types = [*HANDLERS, "deregistrations", "userPermissionsChange"]
+    webhook_types = [*HANDLERS, *ACCOUNT_EVENTS]
+    with system_session() as db:
+        counts = dict(db.query(RawPayload.summary_type, func.count()).group_by(RawPayload.summary_type).all())
+        errors = db.query(func.count()).select_from(RawPayload).filter(RawPayload.error.isnot(None)).scalar()
     return {
-        "configured": bool(s.garmin_client_id and s.garmin_client_secret),
-        "connected": account.connected,
-        "garmin_user_id": account.garmin_user_id,
-        "permissions": account.permissions,
         "redirect_uri": oauth.redirect_uri(),
         "webhooks": {t: f"{base}/garmin/push/{s.webhook_secret}/{t}" for t in webhook_types} if s.webhook_secret else {},
         "payload_counts": counts,
         "payload_errors": errors,
         "backfill_types": BACKFILL_TYPES,
+    }
+
+
+@router.get("/api/garmin/status")
+def garmin_status(user: User = Depends(require_user), db: Session = Depends(get_db)):
+    s = get_settings()
+    account = oauth.get_account(db)
+    db.commit()
+    return {
+        "configured": bool(s.garmin_client_id and s.garmin_client_secret),
+        "connected": account.connected,
+        "garmin_user_id": account.garmin_user_id,
+        "permissions": account.permissions,
+        "portal": _portal_status() if user.role == users.ADMIN else None,
     }
 
 
@@ -122,6 +132,8 @@ def garmin_callback(code: str | None = None, state: str | None = None, error: st
         oauth.finish_connect(db, code, state)
     except PermissionError:
         return RedirectResponse("/settings?garmin=error&reason=state")
+    except IntegrityError:
+        return RedirectResponse("/settings?garmin=error&reason=already_used_by_another_user")
     except Exception:
         return RedirectResponse("/settings?garmin=error&reason=token")
     return RedirectResponse("/settings?garmin=connected")
@@ -135,7 +147,7 @@ def garmin_backfill(background: BackgroundTasks, db: Session = Depends(get_db)):
     job = Job(kind="backfill", detail=f"{days} days")
     db.add(job)
     db.commit()
-    background.add_task(run_backfill, job.id, days)
+    background.add_task(run_backfill, job.id, job.user_id, days)
     return row(job)
 
 
@@ -146,8 +158,8 @@ def garmin_disconnect(db: Session = Depends(get_db)):
 
 
 @router.post("/api/garmin/replay")
-def garmin_replay(background: BackgroundTasks, db: Session = Depends(get_db)):
-    """Re-run normalising for payloads that failed or never finished."""
+def garmin_replay(background: BackgroundTasks, db: Session = Depends(get_system_db)):
+    """Re-run normalising for payloads that failed or never finished, for all users."""
     ids = [i for (i,) in db.query(RawPayload.id).filter((RawPayload.processed.is_(False)) | (RawPayload.error.isnot(None)))]
     for raw_id in ids:
         db.get(RawPayload, raw_id).error = None
@@ -172,8 +184,7 @@ class SyncIn(BaseModel):
 def personal_status(db: Session = Depends(get_db)):
     account = oauth.get_account(db)
     db.commit()
-    source = "settings" if account.personal_token_enc else ("env" if get_settings().garmin_personal_api_key else None)
-    return {"has_key": source is not None, "source": source, "last_sync": account.personal_last_sync}
+    return {"has_key": account.personal_token_enc is not None, "last_sync": account.personal_last_sync}
 
 
 @router.put("/api/personal/key")
@@ -208,5 +219,5 @@ def personal_sync(body: SyncIn, background: BackgroundTasks, db: Session = Depen
     job = Job(kind="sync", detail=f"last {body.days} days" if body.days else "since last sync")
     db.add(job)
     db.commit()
-    background.add_task(personal.run_sync_job, job.id, body.days)
+    background.add_task(personal.run_sync_job, job.id, job.user_id, body.days)
     return row(job)

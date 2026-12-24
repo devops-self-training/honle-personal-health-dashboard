@@ -165,7 +165,7 @@ def test_key_endpoints_and_sync_job(authed, db, fake):
     r = authed.put("/api/personal/key", json={"api_key": GOOD_KEY})
     assert r.status_code == 200 and r.json()["token_expires"]
     status = authed.get("/api/personal/status").json()
-    assert status == {"has_key": True, "source": "settings", "last_sync": None}
+    assert status == {"has_key": True, "last_sync": None}
 
     from app.garmin.oauth import get_account
 
@@ -295,7 +295,7 @@ def test_hrv_outage_keeps_sleep_and_retries_day(authed, db, monkeypatch):
 
     monkeypatch.setattr(personal, "PersonalApi", lambda key, **kw: RealPersonalApi(key, transport=httpx.MockTransport(hrv_down), pause=0))
     personal.save_key(db, GOOD_KEY)
-    personal.run_sync_job(personal_job(db), 2)
+    personal.run_sync_job(personal_job(db), db.user_id, 2)
     db.expire_all()
     assert get_account(db).personal_last_sync == date.today() - timedelta(days=1)
 
@@ -343,7 +343,7 @@ def test_short_sync_keeps_marker_and_says_so(db, fake):
     old = date.today() - timedelta(days=20)
     get_account(db).personal_last_sync = old
     job_id = personal_job(db)
-    personal.run_sync_job(job_id, 2)
+    personal.run_sync_job(job_id, db.user_id, 2)
     db.expire_all()
     assert get_account(db).personal_last_sync == old
     job = db.get(Job, job_id)

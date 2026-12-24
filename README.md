@@ -18,7 +18,7 @@ Requirements: a server with Docker, a domain whose DNS A record points at it, an
    ```sh
    cp .env.example .env
    ```
-2. Generate secrets and paste the three output lines into `.env`:
+2. Generate secrets and paste the output lines into `.env`:
    ```sh
    docker compose run --rm --no-deps api python -m app.genkeys
    ```
@@ -26,7 +26,7 @@ Requirements: a server with Docker, a domain whose DNS A record points at it, an
    ```sh
    docker compose run --rm --no-deps api python -m app.hashpw
    ```
-4. Set `DOMAIN`, `POSTGRES_PASSWORD` and `TZ` (your time zone, for example `Asia/Ho_Chi_Minh`) in `.env`. Without `TZ` the server uses UTC, and a morning sync can miss last night's sleep.
+4. Set `OWNER_EMAIL` (your email; you become the first admin), `DOMAIN`, `POSTGRES_PASSWORD` and `TZ` (your time zone, for example `Asia/Ho_Chi_Minh`) in `.env`. Without `TZ` the server uses UTC, and a morning sync can miss last night's sleep.
 5. Start everything:
    ```sh
    docker compose up -d --build
@@ -34,6 +34,26 @@ Requirements: a server with Docker, a domain whose DNS A record points at it, an
 6. Open `https://<DOMAIN>` and sign in. Caddy gets a Let's Encrypt certificate automatically.
 
 For local testing use `DOMAIN=localhost`; Caddy then uses a self-signed certificate.
+
+## Users
+
+Every user has their own Garmin key, data, settings, journal, reviews and Claude connector. Nobody can see the data of others, not even an admin.
+
+- An admin invites people by email in **Settings → Users**, and can disable or delete them there. Deleting a user deletes all their data.
+- Until single sign-on is set up, only the first admin can sign in, with the password from `.env`.
+- Every user can delete their own account in **Settings → Account**. Nightly backups keep a copy for 14 days.
+
+### Upgrading from a version with one user
+
+1. Keep a backup: `docker compose exec db pg_dump -U garmin garmin | gzip > before-multi-user.sql.gz`.
+2. Set `OWNER_EMAIL` in `.env`. The upgrade gives all existing data to this user, and stops without changes if it is missing.
+3. Run `docker compose up -d --build` and sign in again.
+4. If your Garmin key was in `.env` (`GARMIN_PERSONAL_API_KEY` or `GARMIN_TOKEN`), save it in Settings and remove it from `.env`.
+5. `MCP_SECRET` is gone. Create a connector URL in **Settings → Claude connector** and replace the connector in claude.ai.
+
+### Replacing the encryption key
+
+Put the new key first (`FERNET_KEY=<new>,<old>`) and restart. Run `docker compose exec api python -m app.rotate_keys`. Then remove the old key and restart. Old backups still need the old key.
 
 ## Personal Garmin token
 
@@ -50,7 +70,7 @@ Things to know:
 - The token gives full access to your Garmin account. Treat it like a password: never commit it or share it.
 - This is not an official Garmin API, and it may break when Garmin changes its login. If a sync fails with `GarminConnectAuthenticationError`, run `app.garmin_login` again and save the new token.
 - Sync is manual and paced at about 2 requests per second. A long history (for example 365 days) takes several minutes. Avoid repeated long syncs: Garmin may rate-limit the account (`GarminConnectTooManyRequestsError`).
-- Instead of pasting the token in Settings, you can set `GARMIN_TOKEN` in `.env`. A token saved in Settings takes precedence.
+- Each user saves their own token. There is no shared token in `.env`.
 
 ## Connect the official Garmin API
 
@@ -76,18 +96,18 @@ An activity seen from both the API and a FIT file is merged by start time.
 Both options use your own claude.ai login. The app holds no Anthropic API key and adds no extra billing.
 
 - **Review with Claude buttons** (Dashboard and each activity): copy your data plus a review prompt to the clipboard and open claude.ai in a new tab. Paste it there. Works on localhost.
-- **Claude connector**: claude.ai reads your data directly through a read-only MCP endpoint. Then you can ask, in any chat, "review my last run" or "how was my recovery this month?".
-  1. Set `MCP_SECRET` in `.env` (`python -m app.genkeys` prints one) and restart.
-  2. The site must be on a public HTTPS domain; claude.ai cannot reach `localhost`.
-  3. In claude.ai, go to Settings → Connectors → Add custom connector. Paste the URL from **Settings → Claude connector** and leave the OAuth fields empty.
+- **Claude connector**: claude.ai reads your data directly through a MCP endpoint that only opens your own data. Then you can ask, in any chat, "review my last run" or "how was my recovery this month?".
+  1. The site must be on a public HTTPS domain; claude.ai cannot reach `localhost`.
+  2. Create a URL in **Settings → Claude connector** and copy it. It is shown only once.
+  3. In claude.ai, go to Settings → Connectors → Add custom connector. Paste the URL and leave the OAuth fields empty.
   4. In a chat, turn on the connector from the tools menu.
 
   Tools: `list_activities`, `get_activity` (splits, HR zones, drift, readiness, comparison, saved reviews), `get_overview`, `get_daily_health`, `get_body_metrics`, and `save_activity_review`. The last one is the only tool that writes anything, and it only adds a review to an activity.
 
 **Saving reviews:** each activity page has a **Reviews** section. Paste Claude's answer there, or ask Claude in a connector chat to "save this review". Saved reviews are stored with the activity, and Claude sees the latest 3 the next time it reviews that activity.
-  Access control is the secret URL. Anyone who has it can read your health data, so keep it private. To revoke it, change `MCP_SECRET` and restart.
+  Access control is the secret URL. Anyone who has it can read your health data, so keep it private. To revoke it, turn the connector off or create a new URL in Settings.
 
-**Reviews with Cloudflare Workers AI (optional):** set `CF_ACCOUNT_ID` and `CF_API_TOKEN` in `.env` and restart the API. Create the token in the Cloudflare dashboard under My Profile > API Tokens with the "Workers AI" template, or as a custom token with Workers AI Read and Edit. Activity pages then get a **Review with Workers AI** button, which saves the answer as a review. The Health and Sleep pages get a review of the selected range. The reviews use the same prompts as "Copy for Claude", and that data is sent to Cloudflare for inference. `CF_AI_MODEL` picks the model (default `@cf/zai-org/glm-4.7-flash`; see the [model catalog](https://developers.cloudflare.com/workers-ai/models/)).
+**Reviews with Cloudflare Workers AI (optional):** set `CF_ACCOUNT_ID` and `CF_API_TOKEN` in `.env` and restart the API. Create the token in the Cloudflare dashboard under My Profile > API Tokens with the "Workers AI" template, or as a custom token with Workers AI Read and Edit. Activity pages then get a **Review with Workers AI** button, which saves the answer as a review. The Health and Sleep pages get a review of the selected range. Each user must first turn on **Settings → AI reviews**; it is off for new users. The reviews use the same prompts as "Copy for Claude", and that data is sent to Cloudflare for inference. `CF_AI_MODEL` picks the model (default `@cf/zai-org/glm-4.7-flash`; see the [model catalog](https://developers.cloudflare.com/workers-ai/models/)).
 
 ## Data notes
 
@@ -107,6 +127,8 @@ cd backend && pip install -r requirements-dev.txt && pytest
 # Frontend dev server (proxies /api and /garmin to localhost:8000)
 cd frontend && npm install && npm run dev
 ```
+
+Everything that reads or writes user data goes through `user_session()` in `backend/app/db.py`, which filters every query by user. `backend/tests/test_isolation.py` calls every route and MCP tool as another user, and fails when a new one is missing from its tables.
 
 CI also scans the code with SonarQube Cloud (`sonar-project.properties`). It needs a `SONAR_TOKEN` repository secret and is skipped without one.
 

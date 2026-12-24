@@ -9,16 +9,18 @@ in a background task so Garmin never waits on our database work.
 
 import hmac
 import logging
+from collections import defaultdict
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.db import system_session, user_session
 from app.garmin import oauth
 from app.garmin.mapping import HANDLERS, IGNORED
-from app.models import RawPayload
+from app.models import GarminAccount, RawPayload
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -34,16 +36,26 @@ def _items(body: dict, summary_type: str) -> list[dict]:
     return [i for i in items if isinstance(i, dict)]
 
 
-def _apply_account_events(db: Session, summary_type: str, items: list[dict]) -> None:
-    account = oauth.get_account(db)
+def _by_garmin_user(items: list[dict]) -> dict[str, list[dict]]:
+    """Garmin can send items of several users in one request."""
+    groups: dict[str, list[dict]] = defaultdict(list)
     for item in items:
-        if str(item.get("userId")) != account.garmin_user_id:
-            continue
-        if summary_type == "deregistrations":
-            account.connected = False
-            account.access_token_enc = account.refresh_token_enc = None
-        elif summary_type == "userPermissionsChange":
-            account.permissions = item.get("permissions")
+        groups[str(item.get("userId"))].append(item)
+    return groups
+
+
+def _owner_of(db: Session, garmin_user_id: str) -> int | None:
+    """Our user who connected this Garmin account. `db` is a system session."""
+    return db.query(GarminAccount.user_id).filter(GarminAccount.garmin_user_id == garmin_user_id).scalar()
+
+
+def _apply_account_event(db: Session, summary_type: str, item: dict) -> None:
+    account = oauth.get_account(db)
+    if summary_type == "deregistrations":
+        account.connected = False
+        account.access_token_enc = account.refresh_token_enc = None
+    elif summary_type == "userPermissionsChange":
+        account.permissions = item.get("permissions")
 
 
 def _fetch_items(db: Session, item: dict, summary_type: str) -> list[dict]:
@@ -56,46 +68,56 @@ def _fetch_items(db: Session, item: dict, summary_type: str) -> list[dict]:
     return fetched if isinstance(fetched, list) else _items(fetched, summary_type)
 
 
-def _apply_data(db: Session, summary_type: str, items: list[dict]) -> None:
-    account = oauth.get_account(db)
+def _apply(user_id: int, summary_type: str, items: list[dict]) -> None:
+    """Store one user's items, in a session that can only write that user's rows."""
     handler = HANDLERS.get(summary_type)
-    for item in items:
-        # Drop data for any user other than the connected account (or all data before connecting).
-        if not account.garmin_user_id or str(item.get("userId")) != account.garmin_user_id:
-            log.warning("ignoring %s item for unknown userId %s", summary_type, item.get("userId"))
-            continue
-        fetched = _fetch_items(db, item, summary_type)
-        if handler:
-            for data in fetched:
-                handler(db, data)
+    with user_session(user_id) as db:
+        for item in items:
+            if summary_type in ACCOUNT_EVENTS:
+                _apply_account_event(db, summary_type, item)
+            elif handler:
+                for data in _fetch_items(db, item, summary_type):
+                    handler(db, data)
+        db.commit()
 
 
 def process_payload(raw_id: int) -> None:
-    db = SessionLocal()
-    try:
+    with system_session() as db:
         raw = db.get(RawPayload, raw_id)
-        items = _items(raw.body, raw.summary_type)
-        if raw.summary_type in ACCOUNT_EVENTS:
-            _apply_account_events(db, raw.summary_type, items)
-        else:
-            _apply_data(db, raw.summary_type, items)
-        raw.processed = True
-        db.commit()
-    except Exception as exc:  # Keep the raw row; mark the error for replay.
-        db.rollback()
-        log.exception("failed to process payload %s", raw_id)
-        raw = db.get(RawPayload, raw_id)
-        if raw:
+        if raw is None:  # Its user was deleted meanwhile.
+            return
+        groups = {garmin_id: (_owner_of(db, garmin_id), items) for garmin_id, items in _by_garmin_user(_items(raw.body, raw.summary_type)).items()}
+        db.commit()  # Ends the read, so the user sessions below can write.
+        try:
+            for garmin_id, (user_id, items) in groups.items():
+                if user_id is None:
+                    log.warning("ignoring %s items for unknown userId %s", raw.summary_type, garmin_id)
+                    continue
+                raw.user_id = user_id
+                _apply(user_id, raw.summary_type, items)
+            raw.processed = True
+        except Exception as exc:  # Keep the raw row; mark the error for replay.
+            log.exception("failed to process payload %s", raw_id)
             raw.error = repr(exc)[:2000]
-            db.commit()
-    finally:
-        db.close()
+        db.commit()
+
+
+def _store(summary_type: str, body: dict) -> list[int]:
+    """Keep the raw payload, one row per user, so deleting a user also deletes their payloads."""
+    with system_session() as db:
+        rows = [
+            RawPayload(summary_type=summary_type, body={summary_type: items}, user_id=_owner_of(db, garmin_id))
+            for garmin_id, items in _by_garmin_user(_items(body, summary_type)).items()
+        ]
+        db.add_all(rows)
+        db.commit()
+        return [r.id for r in rows]
 
 
 @router.post("/garmin/push/{secret}/{summary_type}")
 async def receive(secret: str, summary_type: str, request: Request, background: BackgroundTasks):
     expected = get_settings().webhook_secret
-    if not expected or not hmac.compare_digest(secret, expected):
+    if not expected or not hmac.compare_digest(secret.encode(), expected.encode()):
         raise HTTPException(status_code=404)
     known = set(HANDLERS) | IGNORED | set(ACCOUNT_EVENTS)
     if summary_type not in known:
@@ -103,13 +125,6 @@ async def receive(secret: str, summary_type: str, request: Request, background: 
     body = await request.json()
     if summary_type in IGNORED:
         return {"ok": True}
-    db = SessionLocal()
-    try:
-        raw = RawPayload(summary_type=summary_type, body=body)
-        db.add(raw)
-        db.commit()
-        raw_id = raw.id
-    finally:
-        db.close()
-    background.add_task(process_payload, raw_id)
+    for raw_id in await run_in_threadpool(_store, summary_type, body):
+        background.add_task(process_payload, raw_id)
     return {"ok": True}

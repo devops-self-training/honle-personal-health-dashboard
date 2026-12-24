@@ -11,10 +11,12 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 import httpx
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.crypto import decrypt, encrypt
+from app.db import ScopedSession
 from app.models import GarminAccount
 
 REFRESH_MARGIN = timedelta(minutes=5)
@@ -24,13 +26,18 @@ def redirect_uri() -> str:
     return get_settings().public_base_url.rstrip("/") + "/garmin/callback"
 
 
-def get_account(db: Session) -> GarminAccount:
-    """Single-user app: there is at most one Garmin account row."""
-    account = db.query(GarminAccount).order_by(GarminAccount.id).first()
+def get_account(db: ScopedSession) -> GarminAccount:
+    """The Garmin account of the session's user. `db` must be a user session."""
+    if db.user_id is None:
+        raise RuntimeError("A Garmin account needs a user session")
+    account = db.query(GarminAccount).one_or_none()
     if account is None:
-        account = GarminAccount()
-        db.add(account)
-        db.flush()
+        try:
+            with db.begin_nested():
+                account = GarminAccount()
+                db.add(account)
+        except IntegrityError:  # Another request created it just now.
+            account = db.query(GarminAccount).one()
     return account
 
 

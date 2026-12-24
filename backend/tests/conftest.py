@@ -11,15 +11,17 @@ os.environ.update(
     SECRET_KEY="test",
     COOKIE_SECURE="false",
     PUBLIC_BASE_URL="https://example.test",
-    MCP_SECRET="mcp-secret",
+    OWNER_EMAIL="owner@example.test",
 )
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import db as db_module  # noqa: E402
-from app import models  # noqa: E402,F401
+from app import users  # noqa: E402
 from app.config import get_settings  # noqa: E402
+
+OWNER_ID = 1
 
 
 @pytest.fixture()
@@ -28,9 +30,10 @@ def db(tmp_path, monkeypatch):
     monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
     engine = db_module.init_engine(f"sqlite:///{tmp_path / 'test.db'}")
     db_module.Base.metadata.create_all(engine)
-    session = db_module.SessionLocal()
-    yield session
-    session.close()
+    with db_module.system_session() as system:
+        users.ensure_owner(system)
+    with db_module.user_session(OWNER_ID) as session:
+        yield session
     engine.dispose()
 
 
