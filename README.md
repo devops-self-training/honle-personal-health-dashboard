@@ -108,6 +108,8 @@ cd backend && pip install -r requirements-dev.txt && pytest
 cd frontend && npm install && npm run dev
 ```
 
+CI also scans the code with SonarQube Cloud (`sonar-project.properties`). It needs a `SONAR_TOKEN` repository secret and is skipped without one.
+
 Raw webhook bodies are kept in the `raw_payload` table. After fixing a mapping bug, use **Settings → Retry failed payloads** to reprocess them.
 
 Backups: the `backup` service writes a nightly `pg_dump` to `./backups` and keeps 14 days.
