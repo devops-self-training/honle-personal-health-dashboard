@@ -1,5 +1,6 @@
-import ReactECharts from "echarts-for-react";
+import ReactECharts from "echarts-for-react/lib/core";
 import type { EChartsOption } from "echarts";
+import { echarts } from "../lib/echarts";
 import { chartColors, useDark } from "../lib/theme";
 
 type Props = { option: (c: ReturnType<typeof chartColors>) => EChartsOption; height?: number };
@@ -15,7 +16,7 @@ export function Chart({ option, height = 260 }: Props) {
     tooltip: { trigger: "axis", confine: true },
     grid: { left: 44, right: 16, top: 28, bottom: 28, containLabel: false },
   };
-  return <ReactECharts notMerge option={{ ...base, ...option(c) }} style={{ height, width: "100%" }} />;
+  return <ReactECharts echarts={echarts} notMerge option={{ ...base, ...option(c) }} style={{ height, width: "100%" }} />;
 }
 
 export function axisStyle(c: ReturnType<typeof chartColors>) {

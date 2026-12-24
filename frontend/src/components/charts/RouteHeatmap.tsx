@@ -4,12 +4,8 @@ import { WebMercatorViewport } from "@deck.gl/core";
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import { Map } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { MAP_STYLE } from "../../lib/mapStyle";
 import { useDark } from "../../lib/theme";
-
-export const MAP_STYLE = {
-  light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
-  dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-};
 
 type Point = [number, number, number]; // lon, lat, count
 

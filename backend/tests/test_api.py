@@ -7,7 +7,7 @@ def seed(db):
     today = date.today()
     for i in range(10):
         day = today - timedelta(days=i)
-        upsert_daily(db, day, steps=8000 + i, resting_hr=50)
+        upsert_daily(db, day, steps=8000 + i, resting_hr=50, intensity_minutes=10)
         upsert_sleep(db, day, duration_s=7 * 3600, score=75, start_time=datetime.combine(day, datetime.min.time()) - timedelta(hours=1), end_time=datetime.combine(day, datetime.min.time()) + timedelta(hours=6))
     start = datetime.utcnow().replace(microsecond=0) - timedelta(days=1)
     samples = [dict(ts=start + timedelta(seconds=i), lat=52.37 + i * 1e-5, lon=4.89, hr=150) for i in range(100)]
@@ -29,6 +29,10 @@ def test_dashboard_and_pages(authed, db):
     d = authed.get("/api/dashboard").json()
     assert d["tiles"]["steps"]["value"] == 8000
     assert d["tiles"]["week_distance_m"]["value"] == 5000
+    # Seven days of ten seeded days, 10 minutes each.
+    assert d["tiles"]["week_intensity_min"]["value"] == 70
+    assert d["tiles"]["last_run_m"]["value"] == 5000 and d["tiles"]["last_run_m"]["date"]
+    assert d["goals"]["steps"] == 10000 and d["goals"]["sleep_h"] == 8
     assert len(d["trend"]) == 10 and d["recent"][0]["activity_type"] == "running"
 
     acts = authed.get("/api/activities").json()
@@ -41,6 +45,12 @@ def test_dashboard_and_pages(authed, db):
     assert len(authed.get("/api/sleep").json()) == 10
     assert isinstance(authed.get("/api/sleep/insights").json(), list)
     assert authed.get("/api/body").status_code == 200
+
+
+def test_dashboard_without_data(authed):
+    tiles = authed.get("/api/dashboard").json()["tiles"]
+    assert tiles["last_run_m"] == {"value": None, "date": None}
+    assert tiles["week_intensity_min"]["value"] is None and tiles["hrv_status"]["value"] is None
 
 
 def test_heatmaps(authed, db):

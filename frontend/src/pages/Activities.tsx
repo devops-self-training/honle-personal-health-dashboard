@@ -9,35 +9,36 @@ import { useApi } from "../lib/useApi";
 
 const PAGE = 50;
 
+/** Table on wide screens, stacked rows on phones (see .activities in styles.css). Explicit roles keep table semantics when CSS changes display. */
 export function ActivityTable({ items }: { items: Activity[] }) {
   const nav = useNavigate();
   return (
     <div className="scroll-x">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Activity</th>
-            <th className="num">Distance</th>
-            <th className="num">Time</th>
-            <th className="num">Pace</th>
-            <th className="num">Avg HR</th>
-            <th className="num">Ascent</th>
+      <table className="table activities" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">Date</th>
+            <th role="columnheader">Activity</th>
+            <th role="columnheader" className="num">Distance</th>
+            <th role="columnheader" className="num">Time</th>
+            <th role="columnheader" className="num">Pace</th>
+            <th role="columnheader" className="num">Avg HR</th>
+            <th role="columnheader" className="num">Ascent</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {items.map((a) => (
-            <tr key={a.id} onClick={() => nav(`/activities/${a.id}`)} className="clickable">
-              <td>{fmt.dateTime(a.start_local)}</td>
-              <td>
+            <tr key={a.id} role="row" onClick={() => nav(`/activities/${a.id}`)} className="clickable">
+              <td role="cell" className="when">{fmt.dateTime(a.start_local)}</td>
+              <td role="cell" className="name">
                 <Link to={`/activities/${a.id}`}>{a.name || fmt.type(a.activity_type)}</Link>
                 {a.name && <div className="muted small">{fmt.type(a.activity_type)}</div>}
               </td>
-              <td className="num">{fmt.km(a.distance_m)}</td>
-              <td className="num">{fmt.duration(a.duration_s)}</td>
-              <td className="num">{fmt.pace(a.pace_min_per_km)}</td>
-              <td className="num">{fmt.int(a.avg_hr)}</td>
-              <td className="num">{a.elevation_gain_m != null ? `${fmt.int(a.elevation_gain_m)} m` : "–"}</td>
+              <td role="cell" className="num" data-label="Distance">{fmt.km(a.distance_m)}</td>
+              <td role="cell" className="num" data-label="Time">{fmt.duration(a.duration_s)}</td>
+              <td role="cell" className="num" data-label="Pace">{fmt.pace(a.pace_min_per_km)}</td>
+              <td role="cell" className="num" data-label="Avg HR">{fmt.int(a.avg_hr)}</td>
+              <td role="cell" className="num" data-label="Ascent">{a.elevation_gain_m != null ? `${fmt.int(a.elevation_gain_m)} m` : "–"}</td>
             </tr>
           ))}
         </tbody>

@@ -3,9 +3,8 @@ import { Link } from "react-router-dom";
 import { Card, State } from "../components/Card";
 import { RangePicker } from "../components/RangePicker";
 import { CopyForClaude } from "../components/CopyForClaude";
-import { StatTile } from "../components/StatTile";
+import { HealthCard } from "../components/HealthCard";
 import { TrendLine } from "../components/charts/TrendLine";
-import { fmt } from "../lib/format";
 import type { Dashboard as D } from "../lib/types";
 import { useApi } from "../lib/useApi";
 import { ActivityTable } from "./Activities";
@@ -13,8 +12,6 @@ import { ActivityTable } from "./Activities";
 export function Dashboard() {
   const [days, setDays] = useState(30);
   const { data, error, loading } = useApi<D>(`/api/dashboard?days=${Math.min(days, 730)}`);
-  const t = data?.tiles;
-  const since = (d?: string | null) => (d ? fmt.date(d) : undefined);
 
   return (
     <>
@@ -26,22 +23,11 @@ export function Dashboard() {
         </div>
       </div>
       <State loading={loading && !data} error={error} />
-      {t && (
-        <div className="tiles">
-          <StatTile label="Steps" value={fmt.int(t.steps.value)} sub={since(t.steps.date)} />
-          <StatTile label="Resting HR" value={`${fmt.int(t.resting_hr.value)} bpm`} sub={since(t.resting_hr.date)} />
-          <StatTile label="Body Battery" value={fmt.int(t.body_battery.value)} sub={since(t.body_battery.date)} />
-          <StatTile label="Stress" value={fmt.int(t.stress.value)} sub={since(t.stress.date)} />
-          <StatTile label="Sleep" value={fmt.duration(t.sleep_s.value)} sub={`Score ${fmt.int(t.sleep_score.value)}`} />
-          <StatTile label="HRV" value={`${fmt.int(t.hrv.value)} ms`} sub={since(t.hrv.date)} />
-          <StatTile label="VO₂ max" value={fmt.num(t.vo2max.value)} sub={since(t.vo2max.date)} />
-          <StatTile label="Last 7 days" value={fmt.km(t.week_distance_m.value)} sub={`${t.week_distance_m.count ?? 0} activities`} />
-        </div>
-      )}
       {data && (
-        <div className="grid-2">
+        <div className="grid-2 fill-last">
+          <HealthCard tiles={data.tiles} goals={data.goals} />
           <Card title="Steps">
-            <TrendLine rows={data.trend} x="day" series={[{ name: "Steps", key: "steps", type: "bar" }]} />
+            <TrendLine rows={data.trend} x="day" height={330} series={[{ name: "Steps", key: "steps", type: "bar" }]} />
           </Card>
           <Card title="Resting HR and HRV">
             <TrendLine
