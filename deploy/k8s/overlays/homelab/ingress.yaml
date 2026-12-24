@@ -1,0 +1,42 @@
+# Cloudflare Tunnel terminates HTTPS for *.honle.fun and forwards plain HTTP to ingress-nginx.
+# API paths skip Caddy: it would replace the client address, and the login lockout counts per address.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: honle-health
+  annotations:
+    # Cloudflare itself limits a request to 100 MB on the Free plan.
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    # AI reviews can take 2 minutes.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    # The controller replaces 404/500/503 bodies with its own HTML pages, which hides the
+    # API's JSON errors. A code the app never returns turns that off for this host.
+    nginx.ingress.kubernetes.io/custom-http-errors: "418"
+    # /mcp and /garmin paths contain secrets.
+    nginx.ingress.kubernetes.io/enable-access-log: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: health.honle.fun
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: &api
+              service:
+                name: api
+                port:
+                  name: http
+          - path: /garmin
+            pathType: Prefix
+            backend: *api
+          - path: /mcp
+            pathType: Prefix
+            backend: *api
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http

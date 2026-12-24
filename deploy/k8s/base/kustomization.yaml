@@ -1,0 +1,11 @@
+# The app without anything specific to one cluster. Settings and hostnames come from overlays/.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - postgres/service.yaml
+  - postgres/statefulset.yaml
+  - postgres/networkpolicy.yaml
+  - postgres/backup.yaml
+  - api.yaml
+  - web.yaml

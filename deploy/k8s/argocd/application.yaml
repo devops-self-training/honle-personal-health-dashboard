@@ -1,0 +1,25 @@
+# Sync is manual, as for planthor-backend.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: honle-health
+  namespace: argocd
+spec:
+  project: honle-health
+  source:
+    repoURL: https://github.com/devops-self-training/honle-personal-health-dashboard.git
+    targetRevision: main
+    path: deploy/k8s/overlays/homelab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: honle-health
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m
+  revisionHistoryLimit: 10

@@ -1,0 +1,14 @@
+# What Argo CD deploys. To release: push a tag vX.Y.Z, then set it as newTag for both images.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: honle-health
+resources:
+  - namespace.yaml
+  - ../../base
+  - configmap.yaml
+  - ingress.yaml
+images:
+  - name: ghcr.io/devops-self-training/honle-health-api
+    newTag: v0.1.0
+  - name: ghcr.io/devops-self-training/honle-health-web
+    newTag: v0.1.0
