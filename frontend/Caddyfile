@@ -12,7 +12,7 @@
 	handle /garmin/* {
 		reverse_proxy api:8000
 	}
-	# Read-only MCP connector for claude.ai (path contains MCP_SECRET).
+	# Read-only MCP connector for claude.ai (path contains the user's secret token).
 	handle /mcp/* {
 		reverse_proxy api:8000
 	}

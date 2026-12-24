@@ -21,9 +21,8 @@ from typing import Any
 import httpx
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.crypto import decrypt, encrypt
-from app.db import SessionLocal
+from app.db import open_session
 from app.garmin.oauth import get_account
 from app.ingest import normalize as n
 from app.ingest.fit import import_sleep, import_zip
@@ -165,10 +164,9 @@ def token_expiry(jwt: str) -> datetime | None:
 
 
 def stored_key(db: Session) -> str | None:
-    account = get_account(db)
-    if account.personal_token_enc:
-        return decrypt(account.personal_token_enc)
-    return get_settings().garmin_personal_api_key or None
+    """The key of the session's user. There is no shared fallback: it would sync someone else's data."""
+    encrypted = get_account(db).personal_token_enc
+    return decrypt(encrypted) if encrypted else None
 
 
 def save_key(db: Session, api_key: str) -> None:
@@ -483,8 +481,8 @@ def _error_detail(exc: Exception) -> str:
     return (str(exc) if isinstance(exc, PersonalApiError) else f"{type(exc).__name__}: {exc}")[:2000]
 
 
-def run_sync_job(job_id: int, days: int | None) -> None:
-    db = SessionLocal()
+def run_sync_job(job_id: int, user_id: int, days: int | None) -> None:
+    db = open_session(user_id)
     job = db.get(Job, job_id)
     api = None
     try:

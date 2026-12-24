@@ -1,22 +1,27 @@
 """MCP server, so claude.ai (with your own Claude login) can review your data.
 
 Add it in claude.ai: Settings -> Connectors -> Add custom connector, with the
-URL shown on this app's Settings page:  https://<domain>/mcp/<MCP_SECRET>/
+URL that this app's Settings page creates:  https://<domain>/mcp/<token>/
 
-Access control is the unguessable MCP_SECRET in the URL (like the Garmin
-webhook URLs). Anyone with the URL can read your health data, so keep it
-private and rotate MCP_SECRET if it leaks. All tools are read-only except
+Access control is the unguessable token in the URL. Each user has their own, and
+it only opens that user's data. Anyone with the URL can read it, so keep it
+private and create a new one in Settings if it leaks. All tools are read-only except
 save_activity_review, which only adds a review note to an activity.
 """
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
+from starlette.concurrency import run_in_threadpool
+from starlette.responses import PlainTextResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app import claude_data
-from app.db import SessionLocal
+from app.db import system_session, user_session
+from app.users import user_id_for_mcp_token
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
@@ -33,12 +38,41 @@ mcp = MCPServer(
 )
 
 
+# Set for each request from the token in its URL. Without it `_with_db` fails with LookupError.
+_current_user: ContextVar[int] = ContextVar("mcp_user_id")
+
+
+class TokenAuth:
+    """ASGI app for /mcp: finds the user of /mcp/<token>/ and passes the request on as that user."""
+
+    def __init__(self):
+        # The MCP session manager can run only once per instance, so each app start sets a fresh one.
+        self.app: ASGIApp | None = None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if self.app is None:
+            raise RuntimeError("MCP app not started")
+        prefix = scope.get("root_path", "")
+        token, _, _ = scope["path"].removeprefix(prefix).lstrip("/").partition("/")
+        user_id = await run_in_threadpool(_user_id, token) if token else None
+        if user_id is None:
+            await PlainTextResponse("Not Found", status_code=404)(scope, receive, send)
+            return
+        reset = _current_user.set(user_id)
+        try:
+            await self.app({**scope, "root_path": f"{prefix}/{token}"}, receive, send)
+        finally:
+            _current_user.reset(reset)
+
+
+def _user_id(token: str) -> int | None:
+    with system_session() as db:
+        return user_id_for_mcp_token(db, token)
+
+
 def _with_db(fn: Callable[..., Any], *args, **kwargs) -> Any:
-    db = SessionLocal()
-    try:
+    with user_session(_current_user.get()) as db:
         return fn(db, *args, **kwargs)
-    finally:
-        db.close()
 
 
 def _clamp(days: int, hi: int = 365) -> int:

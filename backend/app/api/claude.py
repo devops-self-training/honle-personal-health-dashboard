@@ -6,12 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import ai_memory, claude_data, workers_ai
-from app.auth import require_user
-from app.config import get_settings
+from app import ai_memory, claude_data, users, workers_ai
 from app.api.common import row
-from app.db import get_db
-from app.models import ActivityReview, HealthReview
+from app.auth import get_db, require_user
+from app.config import get_settings
+from app.db import system_session
+from app.models import ActivityReview, HealthReview, User
 
 router = APIRouter(prefix="/api/claude", dependencies=[Depends(require_user)])
 
@@ -30,17 +30,31 @@ def overview_prompt(days: int = Query(30, ge=7, le=365), db: Session = Depends(g
 
 
 @router.get("/connector")
-def connector():
-    s = get_settings()
-    if not s.mcp_secret:
-        return {"enabled": False, "url": None}
-    return {"enabled": True, "url": f"{s.public_base_url.rstrip('/')}/mcp/{s.mcp_secret}/"}
+def connector(user: User = Depends(require_user)):
+    return {"enabled": user.mcp_token_hash is not None}
+
+
+@router.post("/connector")
+def create_connector(user: User = Depends(require_user)):
+    """A new connector URL. It is shown only once, and the previous one stops working."""
+    with system_session() as db:
+        token = users.new_mcp_token(db, user.id)
+    return {"enabled": True, "url": f"{get_settings().public_base_url.rstrip('/')}/mcp/{token}/"}
+
+
+@router.delete("/connector")
+def delete_connector(user: User = Depends(require_user)):
+    with system_session() as db:
+        db.get(User, user.id).mcp_token_hash = None
+        db.commit()
+    return {"enabled": False}
 
 
 @router.get("/ai")
-def ai_status():
-    on = workers_ai.enabled()
-    return {"enabled": on, "model": get_settings().cf_ai_model if on else None}
+def ai_status(user: User = Depends(require_user)):
+    """`available`: set up on the server. `enabled`: also turned on by this user."""
+    available = workers_ai.enabled()
+    return {"available": available, "enabled": available and user.ai_reviews_enabled, "model": get_settings().cf_ai_model if available else None}
 
 
 def _ai(prompt: str) -> str:
@@ -50,7 +64,12 @@ def _ai(prompt: str) -> str:
         raise HTTPException(502, str(exc)) from None
 
 
-@router.post("/activity/{activity_id}/ai-review")
+def require_ai_consent(user: User = Depends(require_user)) -> None:
+    if not user.ai_reviews_enabled:
+        raise HTTPException(403, "Turn on AI reviews in Settings first. They send your health data to Cloudflare.")
+
+
+@router.post("/activity/{activity_id}/ai-review", dependencies=[Depends(require_ai_consent)])
 def ai_activity_review(activity_id: int, db: Session = Depends(get_db)):
     """Ask Workers AI to review one workout and save the answer as a review."""
     prompt = claude_data.activity_prompt(db, activity_id)
@@ -63,7 +82,7 @@ def ai_activity_review(activity_id: int, db: Session = Depends(get_db)):
 ReviewKind = Literal["health", "sleep"]
 
 
-@router.post("/overview/ai-review")
+@router.post("/overview/ai-review", dependencies=[Depends(require_ai_consent)])
 def ai_overview_review(days: int = Query(30, ge=7, le=365), kind: ReviewKind = "health", db: Session = Depends(get_db)):
     """Ask Workers AI to review health, sleep and training for the period, and save the answer.
 

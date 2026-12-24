@@ -8,8 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import user_settings
 from app.api.common import activity_dict, date_range, row
-from app.auth import require_user
-from app.db import get_db
+from app.auth import get_db, require_user
 from app.insights import sleep as sleep_insights
 from app.models import Activity, BodyComp, DailySummary, Hrv, Sleep, UserMetrics
 

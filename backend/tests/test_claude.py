@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 from fastapi.testclient import TestClient
@@ -5,7 +6,6 @@ from fastapi.testclient import TestClient
 from app import claude_data
 from app.ingest.normalize import upsert_activity, upsert_daily, upsert_hrv, upsert_sleep
 
-MCP = "/mcp/mcp-secret/"
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
 
@@ -45,7 +45,23 @@ def test_prompt_endpoints(authed, db):
     assert authed.get("/api/claude/activity/999").status_code == 404
     ov = authed.get("/api/claude/overview?days=14").json()["text"]
     assert "Daily data" in ov and "BALANCED" in ov
-    assert authed.get("/api/claude/connector").json() == {"enabled": True, "url": "https://example.test/mcp/mcp-secret/"}
+
+
+def test_connector_token(authed):
+    call = {"headers": HEADERS, "json": {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}}
+    assert authed.get("/api/claude/connector").json() == {"enabled": False}
+    first = authed.post("/api/claude/connector").json()["url"].removeprefix("https://example.test")
+    second = authed.post("/api/claude/connector").json()["url"].removeprefix("https://example.test")
+    # The URL is shown only once: later requests say only that a connector exists.
+    assert authed.get("/api/claude/connector").json() == {"enabled": True}
+    from app.main import app
+
+    with TestClient(app) as c:
+        assert c.post(first, **call).status_code == 404  # replaced
+        assert c.post(second, **call).status_code == 200
+        authed.delete("/api/claude/connector")
+        assert c.post(second, **call).status_code == 404
+        assert c.post("/mcp/", **call).status_code == 404
 
 
 def test_prompt_requires_login(client):
@@ -53,16 +69,27 @@ def test_prompt_requires_login(client):
 
 
 def rpc(c, method, params=None, id_=1):
-    r = c.post(MCP, headers=HEADERS, json={"jsonrpc": "2.0", "id": id_, "method": method, "params": params or {}})
+    r = c.post(c.mcp_path, headers=HEADERS, json={"jsonrpc": "2.0", "id": id_, "method": method, "params": params or {}})
     assert r.status_code == 200, r.text
     return r.json()
 
 
-def test_mcp_connector(db):
-    act_id = seed(db)
+@contextmanager
+def mcp_client(db):
+    from app import users
+    from app.db import system_session
     from app.main import app
 
+    with system_session() as system:
+        token = users.new_mcp_token(system, db.user_id)
     with TestClient(app) as c:
+        c.mcp_path = f"/mcp/{token}/"
+        yield c
+
+
+def test_mcp_connector(db):
+    act_id = seed(db)
+    with mcp_client(db) as c:
         init = rpc(c, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})
         assert init["result"]["serverInfo"]["name"] == "garmin-dashboard"
         tools = {t["name"]: t for t in rpc(c, "tools/list")["result"]["tools"]}
@@ -91,9 +118,7 @@ def test_review_endpoints(authed, db):
 
 def test_mcp_save_review(db):
     act_id = seed(db)
-    from app.main import app
-
-    with TestClient(app) as c:
+    with mcp_client(db) as c:
         res = rpc(c, "tools/call", {"name": "save_activity_review", "arguments": {"activity_id": act_id, "review": "## Review\\nSolid run."}})["result"]
         assert not res.get("isError"), res
         res = rpc(c, "tools/call", {"name": "save_activity_review", "arguments": {"activity_id": 999, "review": "x"}})["result"]
@@ -107,7 +132,7 @@ def test_workers_ai_reviews(authed, db, monkeypatch):
     from app.config import get_settings
 
     act_id = seed(db)
-    assert authed.get("/api/claude/ai").json() == {"enabled": False, "model": None}
+    assert authed.get("/api/claude/ai").json() == {"available": False, "enabled": False, "model": None}
     assert authed.post(f"/api/claude/activity/{act_id}/ai-review").status_code == 502
 
     monkeypatch.setenv("CF_ACCOUNT_ID", "acct123")
@@ -122,7 +147,7 @@ def test_workers_ai_reviews(authed, db, monkeypatch):
         return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": "  Solid easy run.  "}}]})
 
     monkeypatch.setattr(workers_ai.httpx, "post", fake_post)
-    assert authed.get("/api/claude/ai").json() == {"enabled": True, "model": "@cf/zai-org/glm-4.7-flash"}
+    assert authed.get("/api/claude/ai").json() == {"available": True, "enabled": True, "model": "@cf/zai-org/glm-4.7-flash"}
 
     r = authed.post(f"/api/claude/activity/{act_id}/ai-review").json()
     assert r["text"] == "Solid easy run." and r["source"] == "workers_ai"

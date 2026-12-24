@@ -8,8 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.common import date_range, row
-from app.auth import require_user
-from app.db import get_db
+from app.auth import get_db, require_user
 from app.insights import journal
 from app.models import JournalEntry
 

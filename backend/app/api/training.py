@@ -7,8 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from app.auth import require_user
-from app.db import get_db
+from app.auth import get_db, require_user
 from app.insights import training
 from app.models import Goal
 

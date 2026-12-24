@@ -1,9 +1,10 @@
 import { useApi } from "./useApi";
 
-export type AiStatus = { enabled: boolean; model: string | null };
+/** `available`: set up on the server. `enabled`: also turned on by this user. */
+export type AiStatus = { available: boolean; enabled: boolean; model: string | null };
 
-/** Whether Workers AI reviews are configured on the server, and which model they use. */
+/** Whether this user can ask for Workers AI reviews, and which model they use. */
 export function useAi(): AiStatus {
   const { data } = useApi<AiStatus>("/api/claude/ai");
-  return data ?? { enabled: false, model: null };
+  return data ?? { available: false, enabled: false, model: null };
 }

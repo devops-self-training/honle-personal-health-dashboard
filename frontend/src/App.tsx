@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { State } from "./components/Card";
 import { NavLinks } from "./components/NavLinks";
 import { ApiError, api } from "./lib/api";
+import { MeContext, type Me } from "./lib/me";
 import { Login } from "./pages/Login";
 
 /**
@@ -59,12 +60,16 @@ const NAV = [
 
 export function App() {
   const [auth, setAuth] = useState<"checking" | "in" | "out" | "failed">("checking");
+  const [me, setMe] = useState<Me | null>(null);
   const [problem, setProblem] = useState("");
 
   const check = useCallback(() => {
     setAuth("checking");
-    api("/api/auth/me")
-      .then(() => setAuth("in"))
+    api<Me>("/api/auth/me")
+      .then((user) => {
+        setMe(user);
+        setAuth("in");
+      })
       .catch((e: Error) => {
         // Only a 401 means signed out. Anything else is a server or network problem.
         if (e instanceof ApiError && e.status === 401) return setAuth("out");
@@ -100,7 +105,7 @@ export function App() {
       </main>
     );
   }
-  if (auth === "out") return <Login onLogin={() => setAuth("in")} />;
+  if (auth === "out" || !me) return <Login onLogin={check} />;
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -108,13 +113,14 @@ export function App() {
   }
 
   return (
+    <MeContext.Provider value={me}>
     <div className="shell">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <nav className="nav">
         <NavLinks items={NAV} />
-        <button className="link logout" onClick={logout}>
+        <button className="link logout" onClick={logout} title={`Signed in as ${me.email}`}>
           Sign out
         </button>
       </nav>
@@ -138,5 +144,6 @@ export function App() {
         </Suspense>
       </main>
     </div>
+    </MeContext.Provider>
   );
 }
