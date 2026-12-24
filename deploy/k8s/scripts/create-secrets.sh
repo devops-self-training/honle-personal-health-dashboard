@@ -7,9 +7,8 @@ set -euo pipefail
 
 NAMESPACE="${NAMESPACE:-honle-health}"
 
-required=(GHCR_USERNAME GHCR_TOKEN POSTGRES_PASSWORD SECRET_KEY FERNET_KEY ADMIN_USERNAME ADMIN_PASSWORD_HASH)
-optional=(WEBHOOK_SECRET MCP_SECRET CF_ACCOUNT_ID CF_API_TOKEN CF_AI_MODEL
-  GARMIN_PERSONAL_API_KEY GARMIN_TOKEN GARMIN_CLIENT_ID GARMIN_CLIENT_SECRET)
+required=(GHCR_USERNAME GHCR_TOKEN POSTGRES_PASSWORD SECRET_KEY FERNET_KEY OWNER_EMAIL ADMIN_USERNAME ADMIN_PASSWORD_HASH)
+optional=(WEBHOOK_SECRET CF_ACCOUNT_ID CF_API_TOKEN CF_AI_MODEL GARMIN_CLIENT_ID GARMIN_CLIENT_SECRET)
 
 missing=()
 for v in "${required[@]}"; do
@@ -40,7 +39,7 @@ printf 'password=%s\n' "$POSTGRES_PASSWORD" > "$tmp/postgres.env"
 apply generic postgres --from-env-file="$tmp/postgres.env"
 
 printf 'DATABASE_URL=postgresql+psycopg://garmin:%s@postgres:5432/garmin\n' "$POSTGRES_PASSWORD" > "$tmp/app.env"
-for k in SECRET_KEY FERNET_KEY ADMIN_USERNAME ADMIN_PASSWORD_HASH "${optional[@]}"; do
+for k in SECRET_KEY FERNET_KEY OWNER_EMAIL ADMIN_USERNAME ADMIN_PASSWORD_HASH "${optional[@]}"; do
   [[ -z "${!k:-}" ]] || printf '%s=%s\n' "$k" "${!k}" >> "$tmp/app.env"
 done
 apply generic honle-health-secrets --from-env-file="$tmp/app.env"
