@@ -95,3 +95,15 @@ def test_import_export_zip(db):
     assert d.steps == 9000 and d.stress_avg == 28 and d.body_battery_high == 88
     s = db.get(Sleep, date(2026, 11, 20))
     assert s.score == 77 and s.tz_offset_s == 3600 and s.duration_s == 8 * 3600 - 1200
+
+
+def test_sleep_without_offset_keeps_stored_offset(db):
+    from app.ingest.fit import import_sleep
+
+    day = date(2026, 11, 20)
+    row = {"calendarDate": "2026-11-20", "sleepStartTimestampGMT": "2026-11-19T16:00:00.0", "sleepEndTimestampGMT": "2026-11-19T23:00:00.0"}
+    import_sleep(db, [row], {day: 25200})
+    db.commit()
+    import_sleep(db, [row], {})
+    db.commit()
+    assert db.get(Sleep, day).tz_offset_s == 25200

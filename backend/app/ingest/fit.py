@@ -48,7 +48,7 @@ def _deg(value):
 def import_fit(db: Session, fileobj: IO[bytes]) -> bool:
     """Import one FIT activity file. Returns False if the file has no activity session."""
     session = None
-    tz_offset = 0
+    tz_offset = None  # Unknown: keeps an offset stored earlier
     records: list[dict] = []
     with fitdecode.FitReader(fileobj, check_crc=fitdecode.CrcCheck.WARN) as fit:
         for frame in fit:
@@ -171,7 +171,7 @@ def import_sleep(db: Session, rows: list[dict], offsets: dict[date, int]) -> Non
             day,
             start_time=start,
             end_time=end,
-            tz_offset_s=offsets.get(day, 0),
+            tz_offset_s=offsets.get(day),  # None keeps an offset stored earlier
             duration_s=row.get("sleepTimeSeconds") or (end - start).total_seconds() - awake,
             deep_s=row.get("deepSleepSeconds"),
             light_s=row.get("lightSleepSeconds"),
