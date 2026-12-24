@@ -219,7 +219,8 @@ def test_rate_limit_stops_with_resume_hint(authed, db, monkeypatch):
     assert done["status"] == "error"
     through = (date.today() - timedelta(days=3)).isoformat()
     assert f"Data up to {through} is saved" in done["detail"] and "Days back = 3" in done["detail"]
-    assert authed.get("/api/personal/status").json()["last_sync"] is None
+    # The next sync resumes at the day it stopped on.
+    assert authed.get("/api/personal/status").json()["last_sync"] == stop_day
 
 
 def test_progress_and_wait_message(db, monkeypatch):
@@ -306,3 +307,57 @@ def personal_job(db):
     db.add(job)
     db.commit()
     return job.id
+
+
+TODAY = date(2026, 12, 24)
+
+
+def ago(n):
+    return TODAY - timedelta(days=n)
+
+
+@pytest.mark.parametrize(
+    "old, start, reached, failed, expected",
+    [
+        (1, 2, 0, [], 0),  # normal incremental sync
+        (None, 29, 0, [], 0),  # first sync
+        (20, 6, 0, [], 20),  # short sync leaves a gap: keep the marker
+        (20, 21, 0, [15], 15),  # new failed day: retry it
+        (15, 16, 0, [15], 0),  # old day failed again: stop retrying
+        (1, 2, 0, [2, 0], 2),  # recent day: keep retrying
+        (0, 364, 0, [200], 0),  # history pull does not move the marker back
+        (20, 21, 10, [], 10),  # stopped part-way: resume there
+        (0, 364, 200, [], 0),  # history pull stopped part-way
+    ],
+)
+def test_next_sync_marker(old, start, reached, failed, expected):
+    marker = personal.next_sync_marker(None if old is None else ago(old), ago(start), ago(reached), [ago(d).isoformat() for d in failed], TODAY)
+    assert marker == ago(expected)
+
+
+def test_short_sync_keeps_marker_and_says_so(db, fake):
+    from app.garmin.oauth import get_account
+    from app.models import Job
+
+    personal.save_key(db, GOOD_KEY)
+    old = date.today() - timedelta(days=20)
+    get_account(db).personal_last_sync = old
+    job_id = personal_job(db)
+    personal.run_sync_job(job_id, 2)
+    db.expire_all()
+    assert get_account(db).personal_last_sync == old
+    job = db.get(Job, job_id)
+    assert job.status == "done" and f"Days from {old} to" in job.detail
+
+
+def test_rate_limit_on_fit_download_stops_sync(db, monkeypatch):
+    monkeypatch.setattr(personal.time, "sleep", lambda s: None)
+    f = FakeGarmin()
+
+    def limited(request):
+        return httpx.Response(429) if request.url.path.startswith("/download-service/") else f.handler(request)
+
+    api = RealPersonalApi(GOOD_KEY, transport=httpx.MockTransport(limited), pause=0)
+    with pytest.raises(personal.RateLimited):
+        personal.sync(db, api, DAY, DAY)
+    assert db.query(Activity).count() == 0  # not stored without GPS, so the next sync downloads it

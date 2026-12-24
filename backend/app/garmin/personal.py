@@ -34,6 +34,8 @@ BASE_URL = "https://personal.connectapi.garmin.com"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 DEFAULT_FIRST_SYNC_DAYS = 30
 MAX_SYNC_DAYS = 3650
+# A failed day is retried on every sync while it is this recent; an older one gets one more try.
+RETRY_RECENT_DAYS = 7
 RANGE_CHUNK_DAYS = 28
 ACTIVITY_PAGE = 100
 # Garmin rate-limits the Personal API (HTTP 429). Pace requests and back off on 429.
@@ -276,6 +278,9 @@ def sync_activities(db: Session, api: PersonalApi, start: date, end: date) -> in
                     raw = api.get(f"/download-service/files/activity/{item['activityId']}", accept="application/zip, application/x-zip-compressed, application/octet-stream")
                     if raw:
                         import_zip(db, io.BytesIO(raw))
+                except PersonalApiError:  # Rate limit or rejected key: the next request would fail too.
+                    db.rollback()
+                    raise
                 except Exception:
                     db.rollback()
                     log.warning("FIT download failed for activity %s; storing summary only", item.get("activityId"), exc_info=True)
@@ -304,11 +309,12 @@ def sync_activities(db: Session, api: PersonalApi, start: date, end: date) -> in
 
 
 class SyncStopped(PersonalApiError):
-    """A sync that stopped part-way; `done_through` is the last fully synced day."""
+    """A sync that stopped part-way; `done_through` is the last day tried before the stop."""
 
-    def __init__(self, message: str, done_through: date | None):
+    def __init__(self, message: str, done_through: date | None, failed_days: list[str]):
         super().__init__(message)
         self.done_through = done_through
+        self.failed_days = failed_days
 
 
 def sync(db: Session, api: PersonalApi, start: date, end: date, job: Job | None = None) -> dict:
@@ -372,7 +378,7 @@ def sync(db: Session, api: PersonalApi, start: date, end: date, job: Job | None 
                 db.commit()
             except RateLimited as exc:
                 db.rollback()
-                raise SyncStopped(str(exc), day - timedelta(days=1) if i else None) from exc
+                raise SyncStopped(str(exc), day - timedelta(days=1) if i else None, failed) from exc
             except PersonalApiError:
                 db.rollback()
                 raise
@@ -384,6 +390,20 @@ def sync(db: Session, api: PersonalApi, start: date, end: date, job: Job | None 
         progress(f"heart rate / sleep / HRV: day {i + 1}/{days} ({day})", 20 + 80 * (i + 1) / days)
 
     return {"days": days, "failed_days": failed, "activities": activities}
+
+
+def next_sync_marker(old: date | None, start: date, reached: date, failed_days: list[str], today: date) -> date:
+    """The new `personal_last_sync`: the first day that may still be incomplete.
+
+    `reached` is where the sync that began at `start` got to: today, or the day it stopped on.
+    """
+    if old and start > old:
+        return old  # Days between the marker and `start` were never pulled.
+    recent = today - timedelta(days=RETRY_RECENT_DAYS)
+    failed = [date.fromisoformat(d) for d in failed_days]
+    # Days up to the old marker were tried before; drop old ones so they cannot hold the marker back forever.
+    retry = [d for d in failed if old is None or d > old or d > recent]
+    return min([max(reached, old or reached), *retry])
 
 
 def run_sync_job(job_id: int, days: int | None) -> None:
@@ -407,17 +427,24 @@ def run_sync_job(job_id: int, days: int | None) -> None:
 
         api = PersonalApi(key)
         stats = sync(db, api, start, end, job)
+        old = account.personal_last_sync
         # Next incremental sync starts the day before this, so it retries failed days.
-        account.personal_last_sync = date.fromisoformat(stats["failed_days"][0]) if stats["failed_days"] else end
+        account.personal_last_sync = next_sync_marker(old, start, end, stats["failed_days"], end)
         job.status, job.progress = "done", 100
         failed = f", {len(stats['failed_days'])} days failed" if stats["failed_days"] else ""
         job.detail = f"{start} to {end}: {stats['days']} days, {stats['activities']} activities{failed}"
+        if old and start > old:
+            job.detail += f". Days from {old} to {start - timedelta(days=1)} may be missing; leave Days back empty and sync again to get them"
     except SyncStopped as exc:
         db.rollback()
         log.warning("personal sync stopped by rate limit: %s", exc)
         job = db.get(Job, job_id)
         if exc.done_through:
-            remaining = (date.today() - exc.done_through).days
+            account = get_account(db)
+            account.personal_last_sync = next_sync_marker(
+                account.personal_last_sync, start, exc.done_through + timedelta(days=1), exc.failed_days, end
+            )
+            remaining = (end - exc.done_through).days
             job.detail = (
                 f"Garmin rate limit. Data up to {exc.done_through} is saved. "
                 f"Wait about an hour, then Sync now with Days back = {remaining} to finish."

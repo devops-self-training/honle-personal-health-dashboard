@@ -26,7 +26,7 @@ Requirements: a server with Docker, a domain whose DNS A record points at it, an
    ```sh
    docker compose run --rm --no-deps api python -m app.hashpw
    ```
-4. Set `DOMAIN` and `POSTGRES_PASSWORD` in `.env`.
+4. Set `DOMAIN`, `POSTGRES_PASSWORD` and `TZ` (your time zone, for example `Asia/Ho_Chi_Minh`) in `.env`. Without `TZ` the server uses UTC, and a morning sync can miss last night's sleep.
 5. Start everything:
    ```sh
    docker compose up -d --build
