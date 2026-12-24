@@ -1,0 +1,8 @@
+# Not secret. Secret settings are in Secret `honle-health-secrets` (scripts/create-secrets.sh).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: honle-health-config
+data:
+  PUBLIC_BASE_URL: "https://health.honle.fun"
+  TZ: "Asia/Ho_Chi_Minh"
