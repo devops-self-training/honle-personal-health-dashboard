@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, State } from "../components/Card";
 import { RangePicker } from "../components/RangePicker";
@@ -6,23 +5,29 @@ import { CopyForClaude } from "../components/CopyForClaude";
 import { HealthCard } from "../components/HealthCard";
 import { TrendLine } from "../components/charts/TrendLine";
 import type { Dashboard as D } from "../lib/types";
+import { DASHBOARD_RANGES, isRange } from "../lib/ranges";
 import { useApi } from "../lib/useApi";
+import { useQuery } from "../lib/useQuery";
+import { useTitle } from "../lib/useTitle";
 import { ActivityTable } from "./Activities";
 
 export function Dashboard() {
-  const [days, setDays] = useState(30);
-  const { data, error, loading } = useApi<D>(`/api/dashboard?days=${Math.min(days, 730)}`);
+  useTitle("Dashboard");
+  const { update, int } = useQuery();
+  const days = int("days", 30, isRange(DASHBOARD_RANGES));
+  const reviewDays = Math.min(days, 365);
+  const { data, state } = useApi<D>(`/api/dashboard?days=${days}`);
 
   return (
     <>
       <div className="page-head">
         <h1>Dashboard</h1>
         <div className="controls">
-          <CopyForClaude path={`/api/claude/overview?days=${Math.min(Math.max(days, 7), 365)}`} label="Review period with Claude" />
-          <RangePicker days={days} onChange={setDays} />
+          <CopyForClaude path={`/api/claude/overview?days=${reviewDays}`} label={`Review last ${reviewDays} days with Claude`} />
+          <RangePicker days={days} ranges={DASHBOARD_RANGES} onChange={(d) => update({ days: d })} />
         </div>
       </div>
-      <State loading={loading && !data} error={error} />
+      <State {...state} cards={5} />
       {data && (
         <div className="grid-2 fill-last">
           <HealthCard tiles={data.tiles} goals={data.goals} />

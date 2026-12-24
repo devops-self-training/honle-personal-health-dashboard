@@ -14,9 +14,48 @@ export function Card({ title, actions, children }: { title?: string; actions?: R
   );
 }
 
-export function State({ loading, error, empty }: { loading?: boolean; error?: string | null; empty?: boolean }) {
-  if (error) return <p className="state error">{error}</p>;
-  if (loading) return <p className="state">Loading…</p>;
+type StateProps = {
+  /** Nothing to show yet: draws placeholders. */
+  loading?: boolean;
+  /** Older data is on screen while newer data loads. */
+  refreshing?: boolean;
+  error?: string | null;
+  empty?: boolean;
+  onRetry?: () => void;
+  /** Placeholder cards to draw while a whole page loads; without it, a few lines for use inside a card. */
+  cards?: number;
+};
+
+export function State({ loading, refreshing, error, empty, onRetry, cards }: StateProps) {
+  if (error) {
+    return (
+      <div className="load-error" role="alert">
+        <p className="state error">Could not load this. {error}</p>
+        {onRetry && (
+          <button onClick={onRetry} disabled={loading || refreshing}>
+            Retry
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (loading) {
+    return (
+      <div className={cards ? "grid-2" : "skeleton-lines"} role="status">
+        <span className="sr-only">Loading…</span>
+        {cards
+          ? Array.from({ length: cards }, (_, i) => <div key={i} className="card skeleton skeleton-card" />)
+          : [90, 70, 80].map((w) => <div key={w} className="skeleton skeleton-line" style={{ width: `${w}%` }} />)}
+      </div>
+    );
+  }
+  if (refreshing) {
+    return (
+      <p className="refreshing" role="status">
+        Updating…
+      </p>
+    );
+  }
   if (empty) return <p className="state">No data yet. Import a file or connect Garmin in Settings.</p>;
   return null;
 }

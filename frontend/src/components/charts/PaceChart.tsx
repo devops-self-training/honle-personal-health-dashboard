@@ -110,11 +110,11 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
   const pad = (axisMax - axisMin) * 0.08 || 0.5;
 
   const seg = (
-    <div className="seg">
-      <button className={view === "chart" ? "on" : ""} onClick={() => setView("chart")}>
+    <div className="seg" role="group" aria-label="View">
+      <button className={view === "chart" ? "on" : ""} aria-pressed={view === "chart"} onClick={() => setView("chart")}>
         Chart
       </button>
-      <button className={view === "splits" ? "on" : ""} onClick={() => setView("splits")} disabled={!splits.length}>
+      <button className={view === "splits" ? "on" : ""} aria-pressed={view === "splits"} onClick={() => setView("splits")} disabled={!splits.length}>
         Splits
       </button>
     </div>
@@ -127,6 +127,7 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
       {view === "chart" ? (
         <Chart
           height={280}
+          label={`${usePace ? "Pace" : "Speed"} over distance${avgSpeed ? `, average ${fmtValue(toValue(avgSpeed))}` : ""}${hasAlt ? ", with elevation behind" : ""}. The Splits view lists each kilometre.`}
           option={(c) => ({
             grid: { left: 52, right: hasAlt ? 44 : 16, top: 28, bottom: 28 },
             tooltip: {

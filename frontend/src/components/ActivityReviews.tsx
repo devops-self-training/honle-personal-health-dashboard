@@ -54,7 +54,7 @@ export function ActivityReviews({ activityId }: { activityId: number }) {
 
   return (
     <Card title="Reviews">
-      <State error={error} />
+      <State error={error} onRetry={reload} />
       {data?.map((r) => (
         <article key={r.id} className="review">
           <header className="muted small">
@@ -68,6 +68,7 @@ export function ActivityReviews({ activityId }: { activityId: number }) {
       ))}
       <textarea
         className="token"
+        aria-label="Your review or notes"
         rows={4}
         placeholder="Paste Claude's review here (or any notes about this workout)…"
         value={text}
@@ -82,7 +83,7 @@ export function ActivityReviews({ activityId }: { activityId: number }) {
             {generating ? `Reviewing with ${ai.model}…` : "Review with Workers AI"}
           </button>
         )}
-        {msg && <span className="state error small">{msg}</span>}
+        {msg && <span className="state error small" role="alert">{msg}</span>}
       </div>
     </Card>
   );

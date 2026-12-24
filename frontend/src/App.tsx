@@ -1,7 +1,8 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { State } from "./components/Card";
 import { NavLinks } from "./components/NavLinks";
-import { api } from "./lib/api";
+import { ApiError, api } from "./lib/api";
 import { Login } from "./pages/Login";
 
 /**
@@ -53,35 +54,68 @@ const NAV = [
 ] as const;
 
 export function App() {
-  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [auth, setAuth] = useState<"checking" | "in" | "out" | "failed">("checking");
+  const [problem, setProblem] = useState("");
 
-  useEffect(() => {
+  const check = useCallback(() => {
+    setAuth("checking");
     api("/api/auth/me")
-      .then(() => setAuthed(true))
-      .catch(() => setAuthed(false));
-    const out = () => setAuthed(false);
-    window.addEventListener("auth:logout", out);
-    return () => window.removeEventListener("auth:logout", out);
+      .then(() => setAuth("in"))
+      .catch((e: Error) => {
+        // Only a 401 means signed out. Anything else is a server or network problem.
+        if (e instanceof ApiError && e.status === 401) return setAuth("out");
+        setProblem(e.message);
+        setAuth("failed");
+      });
   }, []);
 
-  if (authed === null) return null;
-  if (!authed) return <Login onLogin={() => setAuthed(true)} />;
+  useEffect(() => {
+    check();
+    const out = () => setAuth("out");
+    window.addEventListener("auth:logout", out);
+    return () => window.removeEventListener("auth:logout", out);
+  }, [check]);
+
+  if (auth === "checking") {
+    return (
+      <main className="content">
+        <State loading cards={4} />
+      </main>
+    );
+  }
+  if (auth === "failed") {
+    return (
+      <main className="login">
+        <div className="card login-card" role="alert">
+          <h1>Dashboard unavailable</h1>
+          <p className="state">{problem}</p>
+          <button className="primary" onClick={check}>
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
+  if (auth === "out") return <Login onLogin={() => setAuth("in")} />;
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    setAuthed(false);
+    setAuth("out");
   }
 
   return (
     <div className="shell">
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <nav className="nav">
         <NavLinks items={NAV} />
         <button className="link logout" onClick={logout}>
           Sign out
         </button>
       </nav>
-      <main className="content">
-        <Suspense fallback={<p className="state">Loading…</p>}>
+      <main className="content" id="main" tabIndex={-1}>
+        <Suspense fallback={<State loading cards={4} />}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/activities" element={<Activities />} />

@@ -1,23 +1,27 @@
-import { useState } from "react";
 import { Card, State } from "../components/Card";
 import { AiHealthReview } from "../components/AiHealthReview";
 import { RangePicker } from "../components/RangePicker";
 import { TrendLine } from "../components/charts/TrendLine";
 import { isoDaysAgo } from "../lib/format";
 import type { Daily } from "../lib/types";
+import { isRange } from "../lib/ranges";
 import { useApi } from "../lib/useApi";
+import { useQuery } from "../lib/useQuery";
+import { useTitle } from "../lib/useTitle";
 
 export function Health() {
-  const [days, setDays] = useState(90);
-  const { data, error, loading } = useApi<Daily[]>(`/api/health/daily?from=${isoDaysAgo(days)}`);
+  useTitle("Daily health");
+  const { update, int } = useQuery();
+  const days = int("days", 90, isRange());
+  const { data, state } = useApi<Daily[]>(`/api/health/daily?from=${isoDaysAgo(days)}`);
   return (
     <>
       <div className="page-head">
         <h1>Daily health</h1>
-        <RangePicker days={days} onChange={setDays} />
+        <RangePicker days={days} onChange={(d) => update({ days: d })} />
       </div>
       <AiHealthReview days={days} />
-      <State loading={loading && !data} error={error} empty={data?.length === 0} />
+      <State {...state} cards={6} empty={data?.length === 0} />
       {data && data.length > 0 && (
         <div className="grid-2">
           <Card title="Steps">

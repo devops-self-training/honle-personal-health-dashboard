@@ -9,6 +9,7 @@ export function HrHeatmap({ cells }: { cells: [number, number, number][] }) {
   return (
     <Chart
       height={300}
+      label={`Heatmap of average heart rate by weekday and hour, from ${values.length ? Math.min(...values) : "–"} to ${values.length ? Math.max(...values) : "–"} bpm.`}
       option={(c) => ({
         tooltip: {
           trigger: "item",
