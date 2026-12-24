@@ -1,5 +1,6 @@
 # Nightly compressed dump, 14 days kept (same as the `backup` service in docker-compose.yml).
-# The dumps are in the same Longhorn cluster as the database: copy them elsewhere for disaster recovery.
+# Then an encrypted copy goes to Cloudflare R2 and stays there for 30 days, because these dumps are in
+# the same cluster as the database. Without Secret `offsite-backup` that step is skipped.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -40,8 +41,8 @@ spec:
             fsGroupChangePolicy: OnRootMismatch
             seccompProfile:
               type: RuntimeDefault
-          containers:
-            - name: backup
+          initContainers:
+            - name: dump
               image: postgres:16-alpine
               command:
                 - sh
@@ -74,7 +75,66 @@ spec:
               volumeMounts:
                 - name: backups
                   mountPath: /backups
+          containers:
+            - name: offsite
+              image: rclone/rclone:1.68.2
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  if [ -z "${BUCKET:-}" ]; then
+                    echo "WARNING: no off-site copy, Secret offsite-backup does not exist"
+                    exit 0
+                  fi
+                  export RCLONE_CONFIG_OFFSITE_REMOTE="r2:$BUCKET/honle-health"
+                  RCLONE_CONFIG_OFFSITE_PASSWORD="$(printf '%s' "$BACKUP_PASSWORD" | rclone obscure -)"
+                  export RCLONE_CONFIG_OFFSITE_PASSWORD
+                  # The dump of the last run only: older ones are already there.
+                  rclone copy /backups offsite: --include 'garmin-*.sql.gz' --max-age 24h
+                  rclone cryptcheck /backups offsite: --include 'garmin-*.sql.gz' --max-age 24h --one-way
+                  rclone delete offsite: --min-age 30d
+                  echo "off-site copy ok"
+              env:
+                - name: RCLONE_CONFIG
+                  value: /tmp/rclone.conf # Never written: all settings are variables.
+                - name: RCLONE_CACHE_DIR
+                  value: /tmp
+                - name: RCLONE_CONFIG_R2_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_R2_PROVIDER
+                  value: Cloudflare
+                - name: RCLONE_CONFIG_R2_REGION
+                  value: auto
+                # The token may only read and write objects, not create buckets.
+                - name: RCLONE_CONFIG_R2_NO_CHECK_BUCKET
+                  value: "true"
+                - name: RCLONE_CONFIG_OFFSITE_TYPE
+                  value: crypt
+              envFrom:
+                - secretRef:
+                    name: offsite-backup
+                    optional: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
           volumes:
+            - name: tmp
+              emptyDir: {}
             - name: backups
               persistentVolumeClaim:
                 claimName: postgres-backups
