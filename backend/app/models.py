@@ -2,7 +2,7 @@
 
 Times are stored as naive UTC datetimes plus a `tz_offset_s` column (seconds
 east of UTC at the time of recording), so local-time views such as bedtime or
-hour-of-day heatmaps can be computed without guessing the user's time zone.
+hour-of-day views can be computed without guessing the user's time zone.
 """
 
 from datetime import date, datetime

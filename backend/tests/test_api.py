@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 
-from app.ingest.normalize import upsert_activity, upsert_daily, upsert_sleep, set_hr_hourly
+from app.ingest.normalize import upsert_activity, upsert_daily, upsert_sleep
 
 
 def seed(db):
@@ -12,7 +12,6 @@ def seed(db):
     start = datetime.utcnow().replace(microsecond=0) - timedelta(days=1)
     samples = [dict(ts=start + timedelta(seconds=i), lat=52.37 + i * 1e-5, lon=4.89, hr=150) for i in range(100)]
     upsert_activity(db, start, samples=samples, activity_type="running", distance_m=5000, duration_s=1500, avg_hr=150)
-    set_hr_hourly(db, [(datetime.combine(today, datetime.min.time()) + timedelta(hours=8, minutes=m), 70) for m in range(60)])
     db.commit()
 
 
@@ -51,17 +50,6 @@ def test_dashboard_without_data(authed):
     tiles = authed.get("/api/dashboard").json()["tiles"]
     assert tiles["last_run_m"] == {"value": None, "date": None}
     assert tiles["week_intensity_min"]["value"] is None and tiles["hrv_status"]["value"] is None
-
-
-def test_heatmaps(authed, db):
-    seed(db)
-    cal = authed.get("/api/heatmap/calendar", params={"metric": "steps"}).json()
-    assert len(cal["data"]) >= 1
-    assert authed.get("/api/heatmap/calendar", params={"metric": "nope"}).status_code == 400
-    hr = authed.get("/api/heatmap/hr").json()
-    assert [8, date.today().weekday(), 70.0] in hr["cells"]
-    routes = authed.get("/api/heatmap/routes").json()
-    assert routes["points"] and sum(p[2] for p in routes["points"]) == 100
 
 
 def test_settings_roundtrip(authed):
