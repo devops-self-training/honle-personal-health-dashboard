@@ -33,23 +33,23 @@ function loadPage<T>(load: () => Promise<T>): Promise<T> {
   );
 }
 
-// Pages pull in ECharts, MapLibre and deck.gl; load each one only when opened, so the login screen stays small.
+// Pages pull in ECharts and MapLibre; load each one only when opened, so the login screen stays small.
 const Dashboard = lazy(() => loadPage(() => import("./pages/Dashboard")).then((m) => ({ default: m.Dashboard })));
 const Activities = lazy(() => loadPage(() => import("./pages/Activities")).then((m) => ({ default: m.Activities })));
 const ActivityDetail = lazy(() => loadPage(() => import("./pages/ActivityDetail")).then((m) => ({ default: m.ActivityDetail })));
 const Health = lazy(() => loadPage(() => import("./pages/Health")).then((m) => ({ default: m.Health })));
 const Sleep = lazy(() => loadPage(() => import("./pages/Sleep")).then((m) => ({ default: m.Sleep })));
 const Body = lazy(() => loadPage(() => import("./pages/Body")).then((m) => ({ default: m.Body })));
-const Heatmaps = lazy(() => loadPage(() => import("./pages/Heatmaps")).then((m) => ({ default: m.Heatmaps })));
+const Calendar = lazy(() => loadPage(() => import("./pages/Calendar")).then((m) => ({ default: m.Calendar })));
 const Settings = lazy(() => loadPage(() => import("./pages/Settings")).then((m) => ({ default: m.Settings })));
 
 const NAV = [
   ["/", "Dashboard"],
   ["/activities", "Activities"],
+  ["/calendar", "Calendar"],
   ["/health", "Health"],
   ["/sleep", "Sleep"],
   ["/body", "Body"],
-  ["/heatmaps", "Heatmaps"],
   ["/settings", "Settings"],
 ] as const;
 
@@ -123,7 +123,9 @@ export function App() {
           <Route path="/health" element={<Health />} />
           <Route path="/sleep" element={<Sleep />} />
           <Route path="/body" element={<Body />} />
-          <Route path="/heatmaps" element={<Heatmaps />} />
+          <Route path="/calendar" element={<Calendar />} />
+          {/* Old bookmarks. */}
+          <Route path="/heatmaps" element={<Navigate to="/calendar" replace />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

@@ -36,7 +36,7 @@ export function ActivityDetail() {
       <div className="page-head">
         <div>
           <Link to={from} className="muted small">
-            ← {from.startsWith("/activities") ? "Activities" : "Dashboard"}
+            ← {from.startsWith("/activities") ? "Activities" : from.startsWith("/calendar") ? "Calendar" : "Dashboard"}
           </Link>
           <h1>{a.name || fmt.type(a.activity_type)}</h1>
           <div className="muted">

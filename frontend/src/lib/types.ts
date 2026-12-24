@@ -54,3 +54,6 @@ export type SleepRow = {
 export type Insight = { id: string; level: "good" | "info" | "warn"; title: string; detail: string; numbers: Record<string, number | string> };
 
 export type Job = { id: number; kind: string; status: string; detail: string | null; progress: number | null; created_at: string };
+
+/** Everything recorded for one calendar day. */
+export type DayInfo = { activities: Activity[]; daily?: Daily; sleep?: SleepRow };

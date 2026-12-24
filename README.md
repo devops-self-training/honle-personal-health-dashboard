@@ -1,6 +1,6 @@
 # Garmin Dashboard
 
-Self-hosted personal dashboard for Garmin data: activities, daily health, sleep (with recommendations), body/HRV, and heatmaps (GPS routes, calendar, heart rate by weekday/hour).
+Self-hosted personal dashboard for Garmin data: activities, daily health, sleep (with recommendations), body/HRV, and a month calendar of activities, steps, sleep and habits.
 
 Data comes in three ways:
 
@@ -8,7 +8,7 @@ Data comes in three ways:
 2. **File import**: `.fit` activity files or the Garmin account export `.zip`.
 3. **Garmin Connect Developer Program API** (Health + Activity API): push webhooks plus a history backfill. Requires an approved developer application.
 
-Stack: FastAPI + PostgreSQL (backend), React + ECharts + MapLibre/deck.gl (frontend), Caddy (HTTPS + static files), Docker Compose.
+Stack: FastAPI + PostgreSQL (backend), React + ECharts + MapLibre (frontend), Caddy (HTTPS + static files), Docker Compose.
 
 ## Deploy
 
@@ -91,7 +91,7 @@ Both options use your own claude.ai login. The app holds no Anthropic API key an
 
 ## Data notes
 
-- The heart-rate weekday/hour heatmap, HRV, VO2 max and body composition charts need the personal token sync or the official API. File import does not fill them.
+- HRV, VO2 max and body composition charts need the personal token sync or the official API. File import does not fill them.
 - Sleep recommendations are rule-based and show the numbers behind each one. They are general guidance, not medical advice. Set your sleep target and max HR in **Settings → Preferences**.
 
 ## Development

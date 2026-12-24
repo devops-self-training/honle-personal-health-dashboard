@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from mcp.server.transport_security import TransportSecuritySettings
 
 from app import auth
-from app.api import admin, claude, data, heatmaps
+from app.api import admin, claude, data
 from app.config import get_settings
 from app.db import SessionLocal
 from app.garmin import webhooks
@@ -75,7 +75,6 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Garmin Dashboard", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(data.router)
-app.include_router(heatmaps.router)
 app.include_router(admin.router)
 app.include_router(webhooks.router)
 app.include_router(claude.router)
