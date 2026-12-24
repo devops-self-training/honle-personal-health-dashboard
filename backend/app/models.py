@@ -186,6 +186,38 @@ class UserMetrics(Base):
     fitness_age: Mapped[float | None] = mapped_column(Float)
 
 
+class JournalEntry(Base):
+    """What the user noted about a day. An entry without tags means "nothing notable", unlike a day without an entry."""
+
+    __tablename__ = "journal_entry"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    note: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
+class Goal(Base):
+    """A running goal with a deadline: cover a distance (`run_distance`), or cover it within `target_s` (`run_time`)."""
+
+    __tablename__ = "goal"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # run_time | run_distance
+    distance_m: Mapped[float] = mapped_column(Float)
+    target_s: Mapped[float | None] = mapped_column(Float)
+    start_day: Mapped[date] = mapped_column(Date)
+    deadline: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class BestEffort(Base):
+    """Cache: fastest time over a distance inside one run. Null `seconds` means the run has no such stretch."""
+
+    __tablename__ = "best_effort"
+    activity_id: Mapped[int] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"), primary_key=True)
+    distance_m: Mapped[int] = mapped_column(Integer, primary_key=True)
+    seconds: Mapped[float | None] = mapped_column(Float)
+
+
 class Setting(Base):
     __tablename__ = "setting"
     key: Mapped[str] = mapped_column(String(64), primary_key=True)

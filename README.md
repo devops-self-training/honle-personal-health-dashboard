@@ -1,6 +1,6 @@
 # Garmin Dashboard
 
-Self-hosted personal dashboard for Garmin data: activities, daily health, sleep (with recommendations), body/HRV, and a month calendar of activities, steps, sleep and habits.
+Self-hosted personal dashboard for Garmin data: activities, daily health, sleep (with recommendations), body/HRV, a month calendar with habits, training load, personal records, goals and a daily journal.
 
 Data comes in three ways:
 
@@ -93,6 +93,10 @@ Both options use your own claude.ai login. The app holds no Anthropic API key an
 
 - HRV, VO2 max and body composition charts need the personal token sync or the official API. File import does not fill them.
 - Sleep recommendations are rule-based and show the numbers behind each one. They are general guidance, not medical advice. Set your sleep target and max HR in **Settings → Preferences**.
+
+- Training load is Banister TRIMP: minutes of activity weighted by average heart rate, from the max and resting heart rate in Settings. It compares the last 7 days with the average week of the last 28 days. Activities without heart rate are not counted.
+- Personal records (1, 5 and 10 km) are the fastest stretch inside any run, pauses included. The first time you open the Training page, the app reads every run, which can take a while with a long history.
+- Journal tags are included in AI reviews and the Claude connector. Journal notes are not.
 
 ## Development
 

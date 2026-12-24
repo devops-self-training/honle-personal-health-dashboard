@@ -37,6 +37,8 @@ function loadPage<T>(load: () => Promise<T>): Promise<T> {
 const Dashboard = lazy(() => loadPage(() => import("./pages/Dashboard")).then((m) => ({ default: m.Dashboard })));
 const Activities = lazy(() => loadPage(() => import("./pages/Activities")).then((m) => ({ default: m.Activities })));
 const ActivityDetail = lazy(() => loadPage(() => import("./pages/ActivityDetail")).then((m) => ({ default: m.ActivityDetail })));
+const Training = lazy(() => loadPage(() => import("./pages/Training")).then((m) => ({ default: m.Training })));
+const Journal = lazy(() => loadPage(() => import("./pages/Journal")).then((m) => ({ default: m.Journal })));
 const Health = lazy(() => loadPage(() => import("./pages/Health")).then((m) => ({ default: m.Health })));
 const Sleep = lazy(() => loadPage(() => import("./pages/Sleep")).then((m) => ({ default: m.Sleep })));
 const Body = lazy(() => loadPage(() => import("./pages/Body")).then((m) => ({ default: m.Body })));
@@ -47,6 +49,8 @@ const NAV = [
   ["/", "Dashboard"],
   ["/activities", "Activities"],
   ["/calendar", "Calendar"],
+  ["/training", "Training"],
+  ["/journal", "Journal"],
   ["/health", "Health"],
   ["/sleep", "Sleep"],
   ["/body", "Body"],
@@ -120,6 +124,8 @@ export function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/activities" element={<Activities />} />
           <Route path="/activities/:id" element={<ActivityDetail />} />
+          <Route path="/training" element={<Training />} />
+          <Route path="/journal" element={<Journal />} />
           <Route path="/health" element={<Health />} />
           <Route path="/sleep" element={<Sleep />} />
           <Route path="/body" element={<Body />} />

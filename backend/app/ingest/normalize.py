@@ -12,7 +12,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.models import Activity, ActivitySample, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
+from app.models import Activity, ActivitySample, BestEffort, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
 
 
 def utc_from_epoch(seconds: float | int | None) -> datetime | None:
@@ -84,6 +84,8 @@ def upsert_activity(db: Session, start_time: datetime, samples: list[dict] | Non
     _apply(act, values)
     if samples and len(samples) > len(act.samples):
         act.samples = [ActivitySample(**s) for s in samples]
+        if act.id is not None:  # New samples: the cached best efforts no longer hold.
+            db.query(BestEffort).filter(BestEffort.activity_id == act.id).delete()
     return act
 
 

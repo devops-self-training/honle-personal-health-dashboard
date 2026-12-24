@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 
 from app import user_settings
 from app.insights import sleep as sleep_insights
-from app.models import Activity, ActivityReview, BodyComp, DailySummary, Hrv, Sleep, UserMetrics
+from app.insights import training
+from app.models import Activity, ActivityReview, BodyComp, DailySummary, Hrv, JournalEntry, Sleep, UserMetrics
 
 MAX_SPLITS = 60
 MAX_REVIEW_CHARS = 20000
@@ -180,6 +181,7 @@ def daily_rows(db: Session, days: int = 30) -> list[dict]:
     sleeps = {s.day: s for s in db.query(Sleep).filter(Sleep.day >= since)}
     hrvs = {h.day: h for h in db.query(Hrv).filter(Hrv.day >= since)}
     dailies = {d.day: d for d in db.query(DailySummary).filter(DailySummary.day >= since)}
+    journal = {j.day: j.tags for j in db.query(JournalEntry).filter(JournalEntry.day >= since)}
     rows = []
     for day in sorted(set(sleeps) | set(hrvs) | set(dailies)):
         d, s, h = dailies.get(day), sleeps.get(day), hrvs.get(day)
@@ -199,6 +201,8 @@ def daily_rows(db: Session, days: int = 30) -> list[dict]:
                 "bedtime": (s.start_time + timedelta(seconds=s.tz_offset_s)).strftime("%H:%M") if s and s.start_time else None,
                 "hrv_ms": _r(h.last_night_avg, 0) if h else None,
                 "hrv_status": h.status if h else None,
+                # None: no journal entry. "none": the user noted that nothing special happened.
+                "journal": (", ".join(journal[day]) or "none") if day in journal else None,
             }
         )
     return rows
@@ -244,6 +248,7 @@ def overview(db: Session, days: int = 30) -> dict:
         "averages": {k: avg(k, rows) for k in keys},
         "trend_first_half_vs_second_half": {k: {"first": avg(k, first), "second": avg(k, second)} for k in keys} if half >= 3 else None,
         "training_by_type": by_type,
+        "training_load": training.current(training.load(db, days=1)),
         "rule_based_sleep_flags": [{"title": i["title"], "level": i["level"], "numbers": i["numbers"]} for i in insights],
         "daily": rows,
         "activities": acts,
@@ -345,10 +350,12 @@ def overview_prompt(db: Session, days: int = 30) -> str:
     lines += [
         "\n### Training by type",
         _md_table([{"type": k, **v} for k, v in o["training_by_type"].items()], ["type", "count", "distance_km", "duration_min"]),
+        "\n### Training load (heart-rate based; week = last 7 days, usual week = average of the last 28 days)",
+        _md_table([o["training_load"]], ["as_of", "week", "usual_week", "ratio", "status"]),
         "\n### Rule-based sleep flags from the app",
         "\n".join(f"- [{f['level']}] {f['title']} {f['numbers']}" for f in o["rule_based_sleep_flags"]) or "_none_",
-        "\n### Daily data",
-        _md_table(o["daily"], ["day", "steps", "resting_hr", "hrv_ms", "hrv_status", "sleep_h", "sleep_score", "deep_pct", "rem_pct", "bedtime", "stress_avg", "body_battery_high", "intensity_min"]),
+        "\n### Daily data (journal tags describe the day; they can affect the following night)",
+        _md_table(o["daily"], ["day", "steps", "resting_hr", "hrv_ms", "hrv_status", "sleep_h", "sleep_score", "deep_pct", "rem_pct", "bedtime", "stress_avg", "body_battery_high", "intensity_min", "journal"]),
         "\n### Activities",
         _md_table(o["activities"], ["start_local", "type", "distance_km", "duration_min", "avg_pace", "avg_hr", "training_effect"]),
         "\n### Body",
