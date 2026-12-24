@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app import user_settings
 from app.insights import sleep as sleep_insights
 from app.insights import training
-from app.models import Activity, ActivityReview, BodyComp, DailySummary, Hrv, JournalEntry, Sleep, UserMetrics
+from app.models import Activity, ActivityReview, ActivitySample, BodyComp, DailySummary, Hrv, JournalEntry, Sleep, UserMetrics
 
 MAX_SPLITS = 60
 MAX_REVIEW_CHARS = 20000
@@ -68,6 +68,19 @@ def activity_summary(a: Activity) -> dict:
     }
 
 
+def _step_m(prev: ActivitySample, cur: ActivitySample) -> float:
+    """Metres between two samples: from GPS, or from speed where there is no position."""
+    if None not in (prev.lat, prev.lon, cur.lat, cur.lon):
+        return _haversine_m(prev.lat, prev.lon, cur.lat, cur.lon)
+    return (cur.speed_mps or 0.0) * (cur.ts - prev.ts).total_seconds()
+
+
+def _climb_m(start: ActivitySample, end: ActivitySample) -> float | None:
+    if start.altitude_m is None or end.altitude_m is None:
+        return None
+    return end.altitude_m - start.altitude_m
+
+
 def _splits(a: Activity) -> list[dict]:
     """Per-km splits from GPS samples (time, pace, avg HR, elevation change)."""
     samples = [s for s in a.samples if s.ts is not None]
@@ -75,16 +88,12 @@ def _splits(a: Activity) -> list[dict]:
         return []
     splits, dist, split_start, hrs = [], 0.0, samples[0], []
     for prev, cur in zip(samples, samples[1:]):
-        if None not in (prev.lat, prev.lon, cur.lat, cur.lon):
-            dist += _haversine_m(prev.lat, prev.lon, cur.lat, cur.lon)
-        elif cur.speed_mps:
-            dist += cur.speed_mps * (cur.ts - prev.ts).total_seconds()
+        dist += _step_m(prev, cur)
         if cur.hr:
             hrs.append(cur.hr)
         if dist >= 1000 * (len(splits) + 1):
             secs = (cur.ts - split_start.ts).total_seconds()
-            elev = (cur.altitude_m - split_start.altitude_m) if cur.altitude_m is not None and split_start.altitude_m is not None else None
-            splits.append({"km": len(splits) + 1, "time_s": round(secs), "pace": _pace(secs), "avg_hr": _r(_mean(hrs), 0), "elev_change_m": _r(elev, 0)})
+            splits.append({"km": len(splits) + 1, "time_s": round(secs), "pace": _pace(secs), "avg_hr": _r(_mean(hrs), 0), "elev_change_m": _r(_climb_m(split_start, cur), 0)})
             split_start, hrs = cur, []
             if len(splits) >= MAX_SPLITS:
                 break
@@ -176,6 +185,10 @@ def list_activities(db: Session, days: int = 30, activity_type: str | None = Non
     return [activity_summary(a) for a in q.order_by(Activity.start_time.desc()).limit(limit)]
 
 
+def _pct(part: float | None, whole: float | None) -> int | None:
+    return round(100 * part / whole) if part and whole else None
+
+
 def daily_rows(db: Session, days: int = 30) -> list[dict]:
     since = date.today() - timedelta(days=days - 1)
     sleeps = {s.day: s for s in db.query(Sleep).filter(Sleep.day >= since)}
@@ -184,23 +197,24 @@ def daily_rows(db: Session, days: int = 30) -> list[dict]:
     journal = {j.day: j.tags for j in db.query(JournalEntry).filter(JournalEntry.day >= since)}
     rows = []
     for day in sorted(set(sleeps) | set(hrvs) | set(dailies)):
-        d, s, h = dailies.get(day), sleeps.get(day), hrvs.get(day)
+        # Empty rows stand in for missing ones, so every field reads as None. They are never saved.
+        d, s, h = dailies.get(day) or DailySummary(), sleeps.get(day) or Sleep(), hrvs.get(day) or Hrv()
         rows.append(
             {
                 "day": day.isoformat(),
-                "steps": d.steps if d else None,
-                "resting_hr": _r(d.resting_hr, 0) if d else None,
-                "stress_avg": _r(d.stress_avg, 0) if d else None,
-                "body_battery_high": _r(d.body_battery_high, 0) if d else None,
-                "body_battery_low": _r(d.body_battery_low, 0) if d else None,
-                "intensity_min": _r(d.intensity_minutes, 0) if d else None,
-                "sleep_h": _r(s.duration_s / 3600) if s and s.duration_s else None,
-                "sleep_score": _r(s.score, 0) if s else None,
-                "deep_pct": round(100 * s.deep_s / s.duration_s) if s and s.deep_s and s.duration_s else None,
-                "rem_pct": round(100 * s.rem_s / s.duration_s) if s and s.rem_s and s.duration_s else None,
-                "bedtime": (s.start_time + timedelta(seconds=s.tz_offset_s)).strftime("%H:%M") if s and s.start_time else None,
-                "hrv_ms": _r(h.last_night_avg, 0) if h else None,
-                "hrv_status": h.status if h else None,
+                "steps": d.steps,
+                "resting_hr": _r(d.resting_hr, 0),
+                "stress_avg": _r(d.stress_avg, 0),
+                "body_battery_high": _r(d.body_battery_high, 0),
+                "body_battery_low": _r(d.body_battery_low, 0),
+                "intensity_min": _r(d.intensity_minutes, 0),
+                "sleep_h": _r(s.duration_s / 3600) if s.duration_s else None,
+                "sleep_score": _r(s.score, 0),
+                "deep_pct": _pct(s.deep_s, s.duration_s),
+                "rem_pct": _pct(s.rem_s, s.duration_s),
+                "bedtime": (s.start_time + timedelta(seconds=s.tz_offset_s)).strftime("%H:%M") if s.start_time else None,
+                "hrv_ms": _r(h.last_night_avg, 0),
+                "hrv_status": h.status,
                 # None: no journal entry. "none": the user noted that nothing special happened.
                 "journal": (", ".join(journal[day]) or "none") if day in journal else None,
             }

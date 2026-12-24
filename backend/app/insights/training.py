@@ -44,29 +44,39 @@ def _status(ratio: float) -> str:
     return "rising" if ratio <= 1.5 else "high"
 
 
+def _activity_day(a: Activity | None) -> date | None:
+    return local_day(a.start_time, a.tz_offset_s or 0) if a else None
+
+
+def _load_per_day(db: Session, since: datetime, as_of: date) -> tuple[dict[date, float], int]:
+    """Summed load per local day, and how many activities of the last 28 days have no heart rate."""
+    settings = user_settings.get_all(db)
+    per_day: dict[date, float] = defaultdict(float)
+    without_hr = 0
+    for a in db.query(Activity).filter(Activity.start_time >= since):
+        day = _activity_day(a)
+        if a.avg_hr and a.duration_s:
+            per_day[day] += activity_load(a.duration_s, a.avg_hr, settings["max_hr"], settings["resting_hr"])
+        elif as_of - timedelta(days=USUAL) < day <= as_of:
+            without_hr += 1
+    return per_day, without_hr
+
+
 def load(db: Session, days: int = 90) -> dict:
     """Load of the last 7 days against the usual week (average of the last 28 days), per day.
 
     It counts up to the last day with data, so days that are not synced yet do not look like rest.
     """
-    settings = user_settings.get_all(db)
     last_daily = db.query(func.max(DailySummary.day)).scalar()
     newest = db.query(Activity).order_by(Activity.start_time.desc()).first()
     oldest = db.query(Activity).order_by(Activity.start_time).first()
-    known = [d for d in (last_daily, local_day(newest.start_time, newest.tz_offset_s or 0) if newest else None) if d]
+    known = [d for d in (last_daily, _activity_day(newest)) if d]
     as_of = min(max(known), date.today()) if known else date.today()
-    first_day = local_day(oldest.start_time, oldest.tz_offset_s or 0) if oldest else None
+    first_day = _activity_day(oldest)
 
     start = as_of - timedelta(days=days - 1)
     since = datetime.combine(start - timedelta(days=USUAL + 1), datetime.min.time())
-    per_day: dict[date, float] = defaultdict(float)
-    without_hr = 0
-    for a in db.query(Activity).filter(Activity.start_time >= since):
-        day = local_day(a.start_time, a.tz_offset_s or 0)
-        if a.avg_hr and a.duration_s:
-            per_day[day] += activity_load(a.duration_s, a.avg_hr, settings["max_hr"], settings["resting_hr"])
-        elif as_of - timedelta(days=USUAL) < day <= as_of:
-            without_hr += 1
+    per_day, without_hr = _load_per_day(db, since, as_of)
 
     def total(end: date, n: int) -> float:
         return sum(per_day.get(end - timedelta(days=i), 0.0) for i in range(n))
@@ -106,6 +116,15 @@ def _haversine_m(lat1, lon1, lat2, lon2) -> float:
     return 2 * 6371000.0 * math.asin(math.sqrt(h))
 
 
+def _step(prev, cur, dt: float) -> float:
+    """Metres between two rows. An impossible GPS jump falls back to the recorded speed."""
+    if None not in (prev[1], prev[2], cur[1], cur[2]):
+        step = _haversine_m(prev[1], prev[2], cur[1], cur[2])
+        if step / dt <= MAX_RUN_SPEED_MPS:
+            return step
+    return min(cur[3] or 0.0, MAX_RUN_SPEED_MPS) * dt
+
+
 def track(samples, distance_m: float | None) -> tuple[list[float], list[float]] | None:
     """Elapsed seconds and metres covered at each sample, scaled to Garmin's own distance.
 
@@ -122,13 +141,8 @@ def track(samples, distance_m: float | None) -> tuple[list[float], list[float]] 
         dt = (cur[0] - prev[0]).total_seconds()
         if dt <= 0:
             continue
-        step = None
-        if None not in (prev[1], prev[2], cur[1], cur[2]):
-            step = _haversine_m(prev[1], prev[2], cur[1], cur[2])
-        if step is None or step / dt > MAX_RUN_SPEED_MPS:
-            step = min(cur[3] or 0.0, MAX_RUN_SPEED_MPS) * dt
         times.append(times[-1] + dt)
-        metres.append(metres[-1] + step)
+        metres.append(metres[-1] + _step(prev, cur, dt))
         prev = cur
     if not metres or metres[-1] <= 0:
         return None

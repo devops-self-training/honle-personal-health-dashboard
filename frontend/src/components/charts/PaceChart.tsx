@@ -64,6 +64,9 @@ function buildPoints(samples: Sample[], totalM: number | null): Point[] {
   });
 }
 
+const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+const climb = (from: Point, to: Point) => (to.alt != null && from.alt != null ? to.alt - from.alt : null);
+
 function buildSplits(points: Point[]): Split[] {
   const splits: Split[] = [];
   let start = points[0];
@@ -79,8 +82,8 @@ function buildSplits(points: Point[]): Split[] {
         lengthKm,
         seconds,
         speed: seconds > 0 ? (lengthKm * 1000) / seconds : 0,
-        hr: hrs.length ? hrs.reduce((a, b) => a + b, 0) / hrs.length : null,
-        elev: p.alt != null && start.alt != null ? p.alt - start.alt : null,
+        hr: mean(hrs),
+        elev: climb(start, p),
       });
       start = p;
       hrs = [];

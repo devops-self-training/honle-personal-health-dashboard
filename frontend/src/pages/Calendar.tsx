@@ -107,6 +107,24 @@ function DayDetails({ day, info, from }: { day: string; info: DayInfo; from: str
   );
 }
 
+type MaybeRows<T> = T[] | null | undefined;
+
+/** Everything recorded on each of `days`; rows of other days are left out. */
+function groupByDay(days: string[], activities: MaybeRows<Activity>, daily: MaybeRows<Daily>, sleep: MaybeRows<SleepRow>): Map<string, DayInfo> {
+  const byDay = new Map<string, DayInfo>(days.map((d) => [d, { activities: [] }]));
+  // Newest first from the API; a day reads better in the order it happened.
+  for (const a of [...(activities ?? [])].reverse()) byDay.get(a.start_local.slice(0, 10))?.activities.push(a);
+  for (const d of daily ?? []) {
+    const info = byDay.get(d.day);
+    if (info) info.daily = d;
+  }
+  for (const s of sleep ?? []) {
+    const info = byDay.get(s.day);
+    if (info) info.sleep = s;
+  }
+  return byDay;
+}
+
 /** One month: activities, steps and sleep per day, details for the selected day, and habits. */
 export function Calendar() {
   useTitle("Calendar");
@@ -130,17 +148,7 @@ export function Calendar() {
   const goals = useApi<Record<"steps_goal" | "sleep_target_h" | "week_intensity_goal_min", number>>("/api/settings");
   const sources = [activities, daily, sleep, goals];
 
-  const byDay = new Map<string, DayInfo>(days.map((d) => [d, { activities: [] }]));
-  // Newest first from the API; a day reads better in the order it happened.
-  for (const a of [...(activities.data?.items ?? [])].reverse()) byDay.get(a.start_local.slice(0, 10))?.activities.push(a);
-  for (const d of daily.data ?? []) {
-    const info = byDay.get(d.day);
-    if (info) info.daily = d;
-  }
-  for (const s of sleep.data ?? []) {
-    const info = byDay.get(s.day);
-    if (info) info.sleep = s;
-  }
+  const byDay = groupByDay(days, activities.data?.items, daily.data, sleep.data);
 
   const inMonth = [...byDay.values()].flatMap((d) => d.activities);
   const nights = [...byDay.values()].map((d) => d.sleep?.duration_s).filter((v): v is number => v != null);
