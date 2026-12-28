@@ -1,4 +1,5 @@
-# Sync is manual, as for planthor-backend.
+# Syncs by itself when main changes. Not self-healing: a manual change in the cluster, such as
+# scaling the API to 0 for a restore, stays until the next change on main.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -14,6 +15,9 @@ spec:
     server: https://kubernetes.default.svc
     namespace: honle-health
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: false
     syncOptions:
       - ServerSideApply=true
     retry:

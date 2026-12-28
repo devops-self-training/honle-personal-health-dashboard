@@ -37,7 +37,7 @@ The database starts empty. To move existing data, keep the same `FERNET_KEY`, sc
 
 ## New release
 
-Push the next tag, wait for the images, set `newTag` in `k8s/overlays/homelab/kustomization.yaml` on `main`, and sync. To roll back, set the old tag; database migrations are not undone.
+Push the next tag, wait for the images, and set `newTag` in `k8s/overlays/homelab/kustomization.yaml` on `main`. Argo CD syncs by itself (`automated` in `argocd/application.yaml`; after changing that file, apply it again with `kubectl apply -f deploy/k8s/argocd/application.yaml`). To roll back, set the old tag; database migrations are not undone.
 
 ## Backups
 
