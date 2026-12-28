@@ -26,6 +26,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 3
+      # With concurrencyPolicy Forbid, a hung run would block every later night.
+      activeDeadlineSeconds: 3600
       template:
         metadata:
           labels:
@@ -90,8 +92,8 @@ spec:
                   export RCLONE_CONFIG_OFFSITE_REMOTE="r2:$BUCKET/honle-health"
                   RCLONE_CONFIG_OFFSITE_PASSWORD="$(printf '%s' "$BACKUP_PASSWORD" | rclone obscure -)"
                   export RCLONE_CONFIG_OFFSITE_PASSWORD
-                  # The dump of the last run only: older ones are already there.
-                  rclone copy /backups offsite: --include 'garmin-*.sql.gz' --max-age 24h
+                  # Every local dump, so one failed night is caught up the next: copy skips files already there.
+                  rclone copy /backups offsite: --include 'garmin-*.sql.gz'
                   rclone cryptcheck /backups offsite: --include 'garmin-*.sql.gz' --max-age 24h --one-way
                   rclone delete offsite: --min-age 30d
                   echo "off-site copy ok"
