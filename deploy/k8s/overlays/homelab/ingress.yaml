@@ -5,10 +5,10 @@ kind: Ingress
 metadata:
   name: honle-health
   annotations:
-    # Cloudflare itself limits a request to 100 MB on the Free plan.
+    # Cloudflare itself limits a request to 100 MB on the Free plan. Larger files are sent in parts.
     nginx.ingress.kubernetes.io/proxy-body-size: "100m"
-    # AI reviews can take 2 minutes.
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    # AI reviews can take 90 seconds (CF_AI_TIMEOUT_S).
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
     # The controller replaces 404/500/503 bodies with its own HTML pages, which hides the
     # API's JSON errors. A code the app never returns turns that off for this host.
     nginx.ingress.kubernetes.io/custom-http-errors: "418"

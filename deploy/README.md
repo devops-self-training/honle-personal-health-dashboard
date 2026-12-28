@@ -23,6 +23,9 @@ Run the commands from the repository root with a cluster admin context.
    ( set -a; source .env; set +a; ./deploy/k8s/scripts/create-secrets.sh )
    ```
    `ADMIN_PASSWORD_HASH` contains `$`: keep it in single quotes in `.env`, or the shell changes it.
+   `OIDC_CLIENT_SECRET` must equal `HEALTH_CLIENT_SECRET` in the Dex secrets. `OWNER_EMAIL` must be the email you sign in with through Dex.
+
+   Password login is off here (`PASSWORD_LOGIN_ENABLED` in `configmap.yaml`), so the Dex client `honle-health` must work first.
 3. Register the app, then sync `honle-health` in Argo CD.
    ```bash
    kubectl apply -f deploy/k8s/argocd/appproject.yaml -f deploy/k8s/argocd/application.yaml
@@ -36,4 +39,14 @@ Push the next tag, wait for the images, set `newTag` in `k8s/overlays/homelab/ku
 
 ## Backups
 
-CronJob `postgres-backup` writes a nightly dump to the `postgres-backups` volume and keeps 14 days. The volume is in the same cluster as the database, so copy dumps elsewhere for disaster recovery.
+CronJob `postgres-backup` writes a nightly dump to the `postgres-backups` volume and keeps 14 days. An encrypted copy goes to Cloudflare R2 and stays there for 30 days. Without the R2 values the job only logs a warning, and a lost cluster means lost data.
+
+1. Create a private R2 bucket and an R2 API token with **Object Read & Write** for that bucket only.
+2. Add `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and a long random `BACKUP_PASSWORD` to `.env`, and run `create-secrets.sh` again.
+3. Store `BACKUP_PASSWORD` and `FERNET_KEY` outside the cluster too. Without the first the copies cannot be read, without the second the Garmin keys in them cannot.
+4. Run the job once and read its log:
+   ```bash
+   kubectl -n honle-health create job --from=cronjob/postgres-backup backup-test && kubectl -n honle-health logs -f job/backup-test -c offsite
+   ```
+
+To restore, configure the same two rclone remotes (`r2`, and `offsite` of type `crypt` on `r2:<bucket>/honle-health`) and run `rclone copy offsite:garmin-<date>.sql.gz .`.
