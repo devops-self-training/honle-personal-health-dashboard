@@ -9,6 +9,6 @@ resources:
   - ingress.yaml
 images:
   - name: ghcr.io/devops-self-training/honle-health-api
-    newTag: v0.1.0
+    newTag: v0.2.0
   - name: ghcr.io/devops-self-training/honle-health-web
-    newTag: v0.1.0
+    newTag: v0.2.0
