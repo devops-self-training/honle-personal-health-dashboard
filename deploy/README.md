@@ -26,6 +26,8 @@ Run the commands from the repository root with a cluster admin context.
    `OIDC_CLIENT_SECRET` must equal `HEALTH_CLIENT_SECRET` in the Dex secrets. `OWNER_EMAIL` must be the email you sign in with through Dex.
 
    Password login is off here (`PASSWORD_LOGIN_ENABLED` in `configmap.yaml`), so the Dex client `honle-health` must work first.
+
+   Dex signs people in with GitHub only for now. A user needs two things: membership of the GitHub organization `devops-self-training`, and an invite in **Settings → Users** for the primary email of their GitHub account. Google comes later, with a Dex upgrade; the app needs no change for it.
 3. Register the app, then sync `honle-health` in Argo CD.
    ```bash
    kubectl apply -f deploy/k8s/argocd/appproject.yaml -f deploy/k8s/argocd/application.yaml
@@ -49,4 +51,11 @@ CronJob `postgres-backup` writes a nightly dump to the `postgres-backups` volume
    kubectl -n honle-health create job --from=cronjob/postgres-backup backup-test && kubectl -n honle-health logs -f job/backup-test -c offsite
    ```
 
-To restore, configure the same two rclone remotes (`r2`, and `offsite` of type `crypt` on `r2:<bucket>/honle-health`) and run `rclone copy offsite:garmin-<date>.sql.gz .`.
+To restore, configure the same two rclone remotes (`r2`, and `offsite` of type `crypt` on `r2:<bucket>/honle-health`) and run `rclone copy offsite:garmin-<date>.sql.gz .`. Then load it into an empty database, with the API stopped so nothing writes meanwhile:
+```bash
+kubectl -n honle-health scale deployment/api --replicas=0
+kubectl -n honle-health exec -i postgres-0 -- psql -U garmin -d postgres -c 'DROP DATABASE garmin' -c 'CREATE DATABASE garmin OWNER garmin'
+gunzip -c garmin-<date>.sql.gz | kubectl -n honle-health exec -i postgres-0 -- psql -U garmin -d garmin -v ON_ERROR_STOP=1
+kubectl -n honle-health scale deployment/api --replicas=1
+```
+A dump from the local volume needs no rclone: copy it out with `kubectl cp` from a pod that mounts `postgres-backups`.
