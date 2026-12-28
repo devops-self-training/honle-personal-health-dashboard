@@ -1,23 +1,32 @@
-"""Sign-in with a signed session cookie, and the dependencies that tell routes who is calling."""
+"""Sign-in (single sign-on or the owner's password) with a signed session cookie, and the dependencies that tell routes who is calling."""
 
+import logging
 import time
 from collections import defaultdict
 from collections.abc import Iterator
 
+import httpx
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import users
+from app import oidc, users
 from app.config import get_settings
 from app.db import open_session, system_session
 from app.models import User
 
+log = logging.getLogger(__name__)
+
 COOKIE = "session"
+# Lives only while the browser is at the identity provider.
+FLOW_COOKIE = "oidc_flow"
+FLOW_PATH = "/api/auth"
+FLOW_MAX_AGE_S = 10 * 60
 MAX_FAILURES = 5
 LOCKOUT_S = 15 * 60
 
@@ -26,8 +35,8 @@ _hasher = PasswordHasher()
 _failures: dict[tuple[str, str], list[float]] = defaultdict(list)
 
 
-def _serializer() -> URLSafeTimedSerializer:
-    return URLSafeTimedSerializer(get_settings().secret_key, salt="session")
+def _serializer(salt: str = "session") -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(get_settings().secret_key, salt=salt)
 
 
 def require_user(session: str | None = Cookie(default=None)) -> User:
@@ -94,6 +103,8 @@ def _check_password(username: str, password: str) -> bool:
 @router.post("/login")
 def login(body: Login, request: Request, response: Response):
     """The owner's password login."""
+    if not get_settings().password_login_enabled:
+        raise HTTPException(status_code=403, detail="Password sign-in is turned off")
     source = (request.client.host if request.client else "?", body.username[:64])
     now = time.time()
     _failures[source] = [t for t in _failures[source] if now - t < LOCKOUT_S]
@@ -111,6 +122,65 @@ def login(body: Login, request: Request, response: Response):
         db.commit()
     start_session(response, user)
     return {"ok": True}
+
+
+@router.get("/methods")
+def methods():
+    """What the sign-in page should offer."""
+    return {"sso": oidc.enabled(), "password": get_settings().password_login_enabled}
+
+
+def _login_failed(reason: str) -> RedirectResponse:
+    response = RedirectResponse(f"/?login_error={reason}", status_code=303)
+    response.delete_cookie(FLOW_COOKIE, path=FLOW_PATH)
+    return response
+
+
+@router.get("/login/sso")
+def sso_start():
+    if not oidc.enabled():
+        raise HTTPException(status_code=404)
+    try:
+        url, flow = oidc.start()
+    except (oidc.OidcError, httpx.HTTPError, ValueError):
+        log.exception("could not start single sign-on")
+        return _login_failed("unavailable")
+    response = RedirectResponse(url, status_code=303)
+    response.set_cookie(
+        FLOW_COOKIE,
+        _serializer(FLOW_COOKIE).dumps(flow),
+        max_age=FLOW_MAX_AGE_S,
+        path=FLOW_PATH,
+        httponly=True,
+        secure=get_settings().cookie_secure,
+        samesite="lax",  # Sent when the identity provider sends the browser back.
+    )
+    return response
+
+
+@router.get("/callback")
+def sso_callback(code: str = "", state: str = "", oidc_flow: str | None = Cookie(default=None)):
+    if not oidc.enabled():
+        raise HTTPException(status_code=404)
+    try:
+        flow = _serializer(FLOW_COOKIE).loads(oidc_flow or "", max_age=FLOW_MAX_AGE_S)
+    except BadSignature:
+        return _login_failed("expired")
+    if not code:  # Cancelled or refused at the identity provider.
+        return _login_failed("cancelled")
+    try:
+        identity = oidc.finish(code, state, flow)
+    except (oidc.OidcError, httpx.HTTPError, ValueError) as exc:
+        log.warning("single sign-on failed: %s", exc)
+        return _login_failed("failed")
+    with system_session() as db:
+        user = users.for_identity(db, identity)
+    if user is None:
+        return _login_failed("not_invited")
+    response = RedirectResponse("/", status_code=303)
+    response.delete_cookie(FLOW_COOKIE, path=FLOW_PATH)
+    start_session(response, user)
+    return response
 
 
 @router.post("/logout")

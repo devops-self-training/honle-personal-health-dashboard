@@ -40,8 +40,19 @@ For local testing use `DOMAIN=localhost`; Caddy then uses a self-signed certific
 Every user has their own Garmin key, data, settings, journal, reviews and Claude connector. Nobody can see the data of others, not even an admin.
 
 - An admin invites people by email in **Settings → Users**, and can disable or delete them there. Deleting a user deletes all their data.
-- Until single sign-on is set up, only the first admin can sign in, with the password from `.env`.
+- Invited people sign in with single sign-on. The email at the identity provider must be verified and match the invite.
+- The first admin can also use the password from `.env`.
 - Every user can delete their own account in **Settings → Account**. Nightly backups keep a copy for 14 days.
+
+### Single sign-on
+
+Works with any OpenID Connect provider that signs with RS256, for example [Dex](https://dexidp.io) in front of GitHub and Google.
+
+1. Register a client at the provider with the redirect URL `https://<DOMAIN>/api/auth/callback`.
+2. Set `OIDC_ISSUER` (exactly as the provider reports it), `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` in `.env`. `OWNER_EMAIL` must be the email you sign in with.
+3. Restart, sign in with SSO, and check that you see your data. Then set `PASSWORD_LOGIN_ENABLED=false`. Set it to `true` again if the provider is ever down.
+
+Signing in with GitHub and with Google opens the same account when both have the invited email.
 
 ### Upgrading from a version with one user
 

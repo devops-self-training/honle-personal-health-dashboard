@@ -323,7 +323,8 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .hooks ul { padding-left: 18px; margin: 4px 0; }
 
 .login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
-.login-card { width: min(360px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.login-card { width: min(360px, 100%); }
+.login-card, .login-form { display: flex; flex-direction: column; gap: 12px; }
 
 @media (max-width: 640px) {
   .nav { gap: 10px; padding: 4px 16px 4px 8px; }

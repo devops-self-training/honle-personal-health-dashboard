@@ -7,7 +7,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import User
+from app.models import User, UserIdentity
+from app.oidc import Identity
 
 ADMIN = "admin"
 MEMBER = "member"
@@ -34,6 +35,30 @@ def ensure_owner(db: Session) -> None:
     email = normalize_email(s.owner_email) or f"{s.admin_username.lower()}@localhost"
     db.add(User(email=email, role=ADMIN, ai_reviews_enabled=True))
     db.commit()
+
+
+def for_identity(db: Session, identity: Identity) -> User | None:
+    """The active user who signed in, or None if nobody invited them.
+
+    The first sign-in links the identity to the invited email. Later ones go by issuer and
+    subject only, so a changed email address does not matter.
+    """
+    known = db.get(UserIdentity, (identity.issuer, identity.subject))
+    if known:
+        user = db.get(User, known.user_id)
+    elif identity.email and identity.email_verified:
+        user = db.query(User).filter(User.email == normalize_email(identity.email)).one_or_none()
+    else:
+        return None
+    if user is None or not user.active:
+        return None
+    if not known:
+        db.add(UserIdentity(issuer=identity.issuer, subject=identity.subject, user_id=user.id))
+    if identity.name:
+        user.name = identity.name[:256]
+    user.last_login_at = func.now()
+    db.commit()
+    return user
 
 
 def require_other_admin(db: Session, user: User) -> None:
