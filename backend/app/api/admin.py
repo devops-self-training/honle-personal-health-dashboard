@@ -2,10 +2,11 @@
 
 import os
 import shutil
+import time
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
@@ -27,6 +28,8 @@ from app.models import Job, RawPayload, User
 router = APIRouter(dependencies=[Depends(require_user)])
 
 ALLOWED_UPLOADS = (".fit", ".zip")
+PARTIAL = ".part"
+ABANDONED_AFTER_S = 24 * 3600
 
 
 @router.get("/api/settings")
@@ -63,21 +66,86 @@ def _run_import(job_id: int, user_id: int, path: str) -> None:
         Path(path).unlink(missing_ok=True)
 
 
-@router.post("/api/import")
-def upload(file: UploadFile, background: BackgroundTasks, db: Session = Depends(get_db)):
-    name = os.path.basename(file.filename or "")
+def _checked_name(name: str | None) -> str:
+    name = os.path.basename(name or "")
     if not name.lower().endswith(ALLOWED_UPLOADS):
         raise HTTPException(400, "Upload a .fit file or a Garmin export .zip")
-    upload_dir = Path(get_settings().upload_dir)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    dest = upload_dir / f"{uuid.uuid4().hex}{Path(name).suffix.lower()}"
-    with dest.open("wb") as out:
-        shutil.copyfileobj(file.file, out)
+    return name
+
+
+def _upload_dir() -> Path:
+    path = Path(get_settings().upload_dir)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _start_import(db: Session, background: BackgroundTasks, path: Path, name: str) -> dict:
     job = Job(kind="import", detail=name)
     db.add(job)
     db.commit()
-    background.add_task(_run_import, job.id, job.user_id, str(dest))
+    background.add_task(_run_import, job.id, job.user_id, str(path))
     return row(job)
+
+
+@router.post("/api/import")
+def upload(file: UploadFile, background: BackgroundTasks, db: Session = Depends(get_db)):
+    name = _checked_name(file.filename)
+    dest = _upload_dir() / f"{uuid.uuid4().hex}{Path(name).suffix.lower()}"
+    with dest.open("wb") as out:
+        shutil.copyfileobj(file.file, out)
+    return _start_import(db, background, dest, name)
+
+
+# Large files arrive in parts, because proxies such as Cloudflare limit the size of one request.
+
+
+def _partial_file(user: User, upload_id: uuid.UUID) -> Path:
+    """The user id is in the name, so nobody can add to or import the upload of another user."""
+    return _upload_dir() / f"user{user.id}-{upload_id.hex}{PARTIAL}"
+
+
+def _delete_abandoned_uploads() -> None:
+    for path in _upload_dir().glob(f"*{PARTIAL}"):
+        if time.time() - path.stat().st_mtime > ABANDONED_AFTER_S:
+            path.unlink(missing_ok=True)
+
+
+@router.put("/api/import/{upload_id}")
+def upload_part(upload_id: uuid.UUID, part: UploadFile, offset: int = Query(ge=0), user: User = Depends(require_user)):
+    """Write one part at `offset`. Sending a part again is safe: it overwrites the same bytes."""
+    path = _partial_file(user, upload_id)
+    if offset == 0:
+        _delete_abandoned_uploads()
+        path.touch()
+    size = path.stat().st_size if path.exists() else 0
+    if offset > size:
+        raise HTTPException(409, "A part is missing. Start the upload again.")
+    if offset + (part.size or 0) > get_settings().max_upload_bytes:
+        path.unlink()
+        raise HTTPException(413, "The file is too large")
+    with path.open("r+b") as out:
+        out.seek(offset)
+        shutil.copyfileobj(part.file, out)
+        out.truncate()
+        return {"size": out.tell()}
+
+
+class FinishUploadIn(BaseModel):
+    name: str = Field(max_length=255)
+    size: int
+
+
+@router.post("/api/import/{upload_id}/finish")
+def finish_upload(upload_id: uuid.UUID, body: FinishUploadIn, background: BackgroundTasks, user: User = Depends(require_user), db: Session = Depends(get_db)):
+    name = _checked_name(body.name)
+    path = _partial_file(user, upload_id)
+    if not path.exists():
+        raise HTTPException(404, "This upload does not exist. Start it again.")
+    if path.stat().st_size != body.size:
+        raise HTTPException(409, "The upload is incomplete. Start it again.")
+    dest = path.with_name(f"{uuid.uuid4().hex}{Path(name).suffix.lower()}")
+    path.rename(dest)
+    return _start_import(db, background, dest, name)
 
 
 @router.get("/api/jobs")
