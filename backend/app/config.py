@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     cf_ai_timeout_s: float = 120
 
     upload_dir: str = "/data/uploads"
+    # Largest Garmin export, sent in parts.
+    max_upload_bytes: int = 4 * 1024**3
 
 
 @lru_cache

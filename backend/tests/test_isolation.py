@@ -44,6 +44,7 @@ from app.models import (
 )
 
 DAY = date.today() - timedelta(days=1)
+UPLOAD_ID = "5a1f0a4e-6c1b-4a53-9a55-0f3f6f0a7b11"
 START = datetime.combine(DAY, datetime.min.time()) + timedelta(hours=6)
 MODELS = [m.class_ for m in Base.registry.mappers]
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
@@ -106,7 +107,7 @@ def ids(user_id: int) -> dict:
 
         activity = first(Activity)
         review = db.query(ActivityReview.id).filter(ActivityReview.activity_id == activity).scalar()
-        return {"activity_id": activity, "goal_id": first(Goal), "health_review_id": first(HealthReview), "review_id": review, "user_id": user_id, "day": DAY}
+        return {"activity_id": activity, "goal_id": first(Goal), "health_review_id": first(HealthReview), "review_id": review, "user_id": user_id, "upload_id": UPLOAD_ID, "day": DAY}
 
 
 @pytest.fixture()
@@ -162,6 +163,9 @@ READS = {
 WRITES = {
     ("PUT", "/api/settings"): ({"json": {"max_hr": 150}}, 200),
     ("POST", "/api/import"): ({"files": {"file": ("a.fit", b"not a fit file")}}, 200),
+    # An id the victim uses does not lead to the victim's file, see test_parts_of_another_user.
+    ("PUT", "/api/import/{upload_id}"): ({"params": {"offset": 5}, "files": {"part": b"x"}}, 409),
+    ("POST", "/api/import/{upload_id}/finish"): ({"json": {"name": "a.zip", "size": 1}}, 404),
     ("POST", "/api/garmin/connect"): ({}, 400),
     ("GET", "/garmin/callback"): ({"params": {"code": "c", "state": "s"}}, 307),
     ("POST", "/api/garmin/backfill"): ({}, 200),
@@ -222,7 +226,7 @@ def test_every_route_is_covered(db):
 
 
 def test_every_route_needs_a_login(client):
-    unknown = dict.fromkeys(("activity_id", "goal_id", "health_review_id", "review_id", "user_id"), 1) | {"day": DAY}
+    unknown = dict.fromkeys(("activity_id", "goal_id", "health_review_id", "review_id", "user_id"), 1) | {"day": DAY, "upload_id": UPLOAD_ID}
     for method, path in routes() - PUBLIC:
         assert client.request(method, path.format(**unknown)).status_code == 401, (method, path)
 

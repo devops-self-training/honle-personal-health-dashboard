@@ -10,6 +10,7 @@ import type { Job } from "../lib/types";
 import { useMe } from "../lib/me";
 import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
+import { uploadForImport } from "../lib/upload";
 import { useTitle } from "../lib/useTitle";
 
 type GarminStatus = {
@@ -233,6 +234,7 @@ function ImportCard() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Message | null>(null);
+  const [percent, setPercent] = useState<number | null>(null);
   const reloadJobs = jobs.reload;
   const running = jobs.data?.some((j) => j.status === "queued" || j.status === "running");
 
@@ -249,9 +251,8 @@ function ImportCard() {
     setMsg(null);
     try {
       for (const f of files) {
-        const body = new FormData();
-        body.append("file", f);
-        await api("/api/import", { method: "POST", body });
+        setPercent(null);
+        await uploadForImport(f, setPercent);
       }
       setMsg({ text: `Uploaded ${files.length} file(s). Import runs in the background.` });
       if (fileRef.current) fileRef.current.value = "";
@@ -271,7 +272,7 @@ function ImportCard() {
       <div className="btn-row">
         <input ref={fileRef} type="file" aria-label="Garmin files to import" accept=".fit,.zip" multiple />
         <button className="primary" disabled={busy} onClick={upload}>
-          {busy ? "Uploading…" : "Upload"}
+          {busy ? `Uploading…${percent === null ? "" : ` ${percent}%`}` : "Upload"}
         </button>
       </div>
       <Note message={msg} />
