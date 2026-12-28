@@ -9,6 +9,8 @@ data:
   # Dex client, defined in proxmox_lab/kubernetes/dex/dex-app.yaml.
   OIDC_ISSUER: "https://dex.honle.fun"
   OIDC_CLIENT_ID: "honle-health"
+  # federated:id: Dex then sends the GitHub user id, which gives the profile picture.
+  OIDC_SCOPES: "openid email profile federated:id"
   # Emergency access when Dex is down: set to "true", sync, and restart the API.
   PASSWORD_LOGIN_ENABLED: "false"
   # Cloudflare cuts a response off after about 100 seconds.

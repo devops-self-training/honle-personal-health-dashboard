@@ -9,7 +9,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from app import auth, oidc
+from app import auth, avatars, oidc
 from app.config import get_settings
 from app.db import system_session
 from app.models import User, UserIdentity
@@ -204,3 +204,106 @@ def test_password_login_can_be_turned_off(client, monkeypatch):
     assert client.post("/api/auth/login", json={"username": "admin", "password": "pw"}).status_code == 403
     assert client.get("/api/auth/methods").json()["password"] is False
     get_settings.cache_clear()
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 100
+
+
+@pytest.fixture()
+def pictures(monkeypatch):
+    """The URLs the app downloads, and what each download returns."""
+    asked: list[str] = []
+    found: dict = {"value": (PNG, "image/png")}
+
+    def download(url):
+        asked.append(url)
+        if isinstance(found["value"], Exception):
+            raise found["value"]
+        return found["value"]
+
+    monkeypatch.setattr(avatars, "download", download)
+    return asked, found
+
+
+@pytest.mark.parametrize(
+    "claims, url",
+    [
+        ({"federated_claims": {"connector_id": "github", "user_id": "42"}}, "https://avatars.githubusercontent.com/u/42?s=256"),
+        ({"picture": "https://img.example.test/me.png"}, "https://img.example.test/me.png"),
+        ({"picture": "http://img.example.test/me.png"}, None),
+        ({"federated_claims": {"connector_id": "google", "user_id": "42"}}, None),
+        ({"federated_claims": {"connector_id": "github", "user_id": "../x"}}, None),
+        ({}, None),
+    ],
+)
+def test_picture_source(client, provider, pictures, claims, url):
+    asked, _ = pictures
+    provider.claims = claims
+    assert sign_in(client, provider) == "/"
+    assert asked == ([url] if url else [])
+    me = client.get("/api/auth/me").json()
+    assert (me["avatar"] is not None) == bool(url)
+
+
+def test_picture_is_served_and_kept_when_a_download_fails(client, provider, pictures):
+    _, found = pictures
+    provider.claims = {"federated_claims": {"connector_id": "github", "user_id": "42"}}
+    assert sign_in(client, provider) == "/"
+    url = client.get("/api/auth/me").json()["avatar"]
+    r = client.get(url)
+    assert r.status_code == 200 and r.content == PNG and r.headers["content-type"] == "image/png"
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+    found["value"] = httpx.ConnectError("down")
+    client.cookies.clear()
+    assert sign_in(client, provider) == "/"
+    assert client.get("/api/auth/me").json()["avatar"] == url
+
+    profile = client.get("/api/account").json()
+    assert profile["avatar"] == url and [i["issuer"] for i in profile["identities"]] == [ISSUER]
+    client.cookies.clear()
+    assert client.get(url).status_code == 401
+
+
+def test_no_picture_is_404(authed):
+    assert authed.get("/api/auth/me").json()["avatar"] is None
+    assert authed.get("/api/account/avatar").status_code == 404
+    assert authed.get("/api/account").json()["identities"] == []
+
+
+def test_scopes_can_be_set(client, provider, monkeypatch):
+    monkeypatch.setenv("OIDC_SCOPES", "openid email profile federated:id")
+    get_settings.cache_clear()
+    query = parse_qs(urlparse(client.get("/api/auth/login/sso").headers["location"]).query)
+    assert query["scope"] == ["openid email profile federated:id"]
+
+
+class _Stream:
+    def __init__(self, status, kind, chunks):
+        self.status_code, self.headers, self.chunks = status, {"content-type": kind}, chunks
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def iter_bytes(self):
+        yield from self.chunks
+
+
+@pytest.mark.parametrize(
+    "url, status, kind, chunks, ok",
+    [
+        ("https://a.test/p", 200, "image/png", [PNG], True),
+        ("https://a.test/p", 200, "image/jpeg; charset=x", [b"x"], True),
+        ("https://a.test/p", 200, "image/svg+xml", [b"<svg/>"], False),
+        ("https://a.test/p", 200, "text/html", [b"<html>"], False),
+        ("https://a.test/p", 302, "image/png", [PNG], False),
+        ("https://a.test/p", 200, "image/png", [b"x" * avatars.MAX_BYTES, b"x"], False),
+        ("http://a.test/p", 200, "image/png", [PNG], False),
+    ],
+)
+def test_download_limits(monkeypatch, url, status, kind, chunks, ok):
+    monkeypatch.setattr(avatars.httpx, "stream", lambda *a, **k: _Stream(status, kind, chunks))
+    assert (avatars.download(url) is not None) == ok

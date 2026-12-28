@@ -54,6 +54,8 @@ Works with any OpenID Connect provider that signs with RS256, for example [Dex](
 
 Signing in with GitHub and with Google opens the same account when both have the invited email.
 
+The profile picture is copied at each sign-in from the provider's `picture` claim. Dex sends none, so with Dex add `federated:id` to `OIDC_SCOPES` (`openid email profile federated:id`): a sign-in through a Dex connector with the id `github` then brings the GitHub avatar.
+
 ### Upgrading from a version with one user
 
 1. Keep a backup: `docker compose exec db pg_dump -U garmin garmin | gzip > before-multi-user.sql.gz`.

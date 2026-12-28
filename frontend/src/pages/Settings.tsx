@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card, State } from "../components/Card";
 import { Note, type Message } from "../components/Note";
-import { AccountCard, AiReviewsCard } from "../components/AccountCards";
+import { AiReviewsCard } from "../components/AccountCards";
 import { UsersCard } from "../components/UsersCard";
 import { api } from "../lib/api";
 import { fmt } from "../lib/format";
@@ -436,7 +436,6 @@ export function Settings() {
       <PreferencesCard />
       <AiReviewsCard />
       {me.role === "admin" && <UsersCard />}
-      <AccountCard />
     </>
   );
 }

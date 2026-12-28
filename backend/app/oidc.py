@@ -33,6 +33,25 @@ class Identity:
     email: str | None
     email_verified: bool
     name: str | None
+    # Where the profile picture can be downloaded, if the provider tells.
+    picture: str | None = None
+
+
+def _picture(claims: dict) -> str | None:
+    """The standard `picture` claim, or else the GitHub avatar of a Dex sign-in through GitHub.
+
+    Dex sends no `picture`. With the scope `federated:id` it does send the GitHub user id, which
+    never changes, unlike the GitHub login.
+    """
+    picture = claims.get("picture")
+    if isinstance(picture, str) and picture.startswith("https://"):
+        return picture
+    federated = claims.get("federated_claims")
+    if isinstance(federated, dict) and federated.get("connector_id") == "github":
+        github_id = str(federated.get("user_id", ""))
+        if github_id.isdigit():
+            return f"https://avatars.githubusercontent.com/u/{github_id}?s=256"
+    return None
 
 
 # Discovery document and signing keys, with the time they were read.
@@ -76,7 +95,7 @@ def start() -> tuple[str, dict]:
             "response_type": "code",
             "client_id": s.oidc_client_id,
             "redirect_uri": redirect_uri(),
-            "scope": "openid email profile",
+            "scope": s.oidc_scopes,
             "state": flow["state"],
             "nonce": flow["nonce"],
             "code_challenge": challenge,
@@ -113,7 +132,7 @@ def verify(id_token: str, nonce: str) -> Identity:
     if not secrets.compare_digest(str(claims["nonce"]).encode(), nonce.encode()):
         raise OidcError("The ID token belongs to another sign-in")
     # `is True`: some providers send the text "false".
-    return Identity(claims["iss"], claims["sub"], claims.get("email"), claims.get("email_verified") is True, claims.get("name"))
+    return Identity(claims["iss"], claims["sub"], claims.get("email"), claims.get("email_verified") is True, claims.get("name"), _picture(claims))
 
 
 def finish(code: str, state: str, flow: dict) -> Identity:

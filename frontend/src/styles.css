@@ -169,6 +169,14 @@ button.link.danger, button.link.danger:hover:not(:disabled) { color: var(--bad);
 .nav-links a:focus-visible { outline-offset: -2px; }
 .nav-links a:hover { text-decoration: none; color: var(--text); }
 .logout { white-space: nowrap; }
+.nav-profile { display: flex; border-radius: 50%; flex: none; }
+.avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; object-fit: cover; border: 1px solid var(--border); background: var(--control); }
+.avatar-letter { color: var(--text); font-weight: 600; }
+.profile { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.profile-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.profile-text h2 { font-size: 1.25rem; }
+.profile-text p { margin: 0; overflow-wrap: anywhere; }
+.plain-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .content { max-width: 1240px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import oidc, users
+from app import avatars, oidc, users
 from app.config import get_settings
 from app.db import open_session, system_session
 from app.models import User
@@ -177,6 +177,7 @@ def sso_callback(code: str = "", state: str = "", oidc_flow: str | None = Cookie
         user = users.for_identity(db, identity)
     if user is None:
         return _login_failed("not_invited")
+    avatars.refresh(user.id, identity.picture)
     response = RedirectResponse("/", status_code=303)
     response.delete_cookie(FLOW_COOKIE, path=FLOW_PATH)
     start_session(response, user)
@@ -191,4 +192,11 @@ def logout(response: Response):
 
 @router.get("/me")
 def me(user: User = Depends(require_user)):
-    return {"id": user.id, "email": user.email, "name": user.name, "role": user.role, "ai_reviews_enabled": user.ai_reviews_enabled}
+    return {
+        "id": user.id,
+        "email": user.email,
+        "name": user.name,
+        "role": user.role,
+        "ai_reviews_enabled": user.ai_reviews_enabled,
+        "avatar": avatars.url_for(user),
+    }
