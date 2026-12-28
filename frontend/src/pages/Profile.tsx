@@ -1,6 +1,7 @@
 import { AccountCard } from "../components/AccountCards";
 import { Avatar } from "../components/Avatar";
 import { Card, State } from "../components/Card";
+import { api } from "../lib/api";
 import { fmt } from "../lib/format";
 import type { Me } from "../lib/me";
 import { useApi } from "../lib/useApi";
@@ -27,10 +28,19 @@ export function Profile() {
   useTitle("Profile");
   const { data, error, reload } = useApi<Account>("/api/account");
 
+  async function signOut() {
+    await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    window.dispatchEvent(new Event("auth:logout"));
+  }
+
   return (
     <>
       <div className="page-head">
         <h1>Profile</h1>
+        {/* The nav bar has no room for it on phones. */}
+        <button className="profile-signout" onClick={signOut}>
+          Sign out
+        </button>
       </div>
       <Card>
         <State error={error} loading={!data && !error} onRetry={reload} />
