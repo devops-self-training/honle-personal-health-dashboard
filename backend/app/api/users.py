@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import users
+from app import avatars, users
 from app.auth import COOKIE, get_system_db, require_admin, require_user
 from app.db import system_session
-from app.models import User
+from app.models import User, UserIdentity
 
 router = APIRouter(prefix="/api")
 
@@ -85,6 +85,27 @@ def delete_user(user_id: int, admin: User = Depends(require_admin), db: Session 
     db.delete(_find(db, user_id))
     db.commit()
     return {"ok": True}
+
+
+@router.get("/account")
+def account(me: User = Depends(require_user)):
+    """Your own profile and how you sign in."""
+    with system_session() as db:
+        identities = db.query(UserIdentity).filter(UserIdentity.user_id == me.id).order_by(UserIdentity.created_at)
+        sign_ins = [{"issuer": i.issuer, "linked_at": i.created_at} for i in identities]
+    return {**_public(me), "avatar": avatars.url_for(me), "identities": sign_ins}
+
+
+@router.get("/account/avatar")
+def account_avatar(me: User = Depends(require_user)):
+    with system_session() as db:
+        user = db.get(User, me.id)
+        data, kind = user.avatar, user.avatar_type
+    if not data or not kind:
+        raise HTTPException(404)
+    # The URL holds a hash of the picture, so a new picture gets a new URL.
+    headers = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
+    return Response(data, media_type=kind, headers=headers)
 
 
 class AccountIn(BaseModel):

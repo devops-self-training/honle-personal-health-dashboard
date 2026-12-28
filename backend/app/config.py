@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     oidc_issuer: str = ""
     oidc_client_id: str = ""
     oidc_client_secret: str = ""
+    # Space-separated. With Dex, add "federated:id": then a GitHub sign-in brings the GitHub profile picture.
+    oidc_scopes: str = "openid email profile"
 
     # Password login for the first admin. Turn it off where single sign-on works.
     password_login_enabled: bool = True

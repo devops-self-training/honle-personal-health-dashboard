@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { Avatar } from "./components/Avatar";
 import { State } from "./components/Card";
 import { NavLinks } from "./components/NavLinks";
 import { ApiError, api } from "./lib/api";
@@ -44,6 +45,7 @@ const Health = lazy(() => loadPage(() => import("./pages/Health")).then((m) => (
 const Sleep = lazy(() => loadPage(() => import("./pages/Sleep")).then((m) => ({ default: m.Sleep })));
 const Body = lazy(() => loadPage(() => import("./pages/Body")).then((m) => ({ default: m.Body })));
 const Calendar = lazy(() => loadPage(() => import("./pages/Calendar")).then((m) => ({ default: m.Calendar })));
+const Profile = lazy(() => loadPage(() => import("./pages/Profile")).then((m) => ({ default: m.Profile })));
 const Settings = lazy(() => loadPage(() => import("./pages/Settings")).then((m) => ({ default: m.Settings })));
 
 const NAV = [
@@ -120,6 +122,9 @@ export function App() {
       </a>
       <nav className="nav">
         <NavLinks items={NAV} />
+        <Link to="/profile" className="nav-profile" title={`Profile: ${me.email}`} aria-label="Profile">
+          <Avatar user={me} size={30} />
+        </Link>
         <button className="link logout" onClick={logout} title={`Signed in as ${me.email}`}>
           Sign out
         </button>
@@ -139,6 +144,7 @@ export function App() {
           {/* Old bookmarks. */}
           <Route path="/heatmaps" element={<Navigate to="/calendar" replace />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
         </Suspense>

@@ -19,6 +19,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -44,6 +45,12 @@ class User(SystemOnly, Base):
     mcp_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Profile picture from the identity provider, copied at each sign-in (app/avatars.py).
+    # Deferred: every request loads the user, and only the picture route needs the bytes.
+    avatar: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    avatar_type: Mapped[str | None] = mapped_column(String(32))
+    # Part of the picture URL, so browsers can cache it until it changes.
+    avatar_hash: Mapped[str | None] = mapped_column(String(16))
 
 
 class UserIdentity(SystemOnly, Base):

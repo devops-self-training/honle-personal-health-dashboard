@@ -157,6 +157,7 @@ READS = {
     "/api/claude/overview/reviews": "",
     "/api/claude/activity/{activity_id}/reviews": "",
     "/api/auth/me": "",
+    "/api/account": "",
 }
 
 # Write routes a member may call: (method, path) -> (request arguments, expected status with the victim's ids).
@@ -187,6 +188,8 @@ WRITES = {
     ("POST", "/api/claude/connector"): ({}, 200),
     ("DELETE", "/api/claude/connector"): ({}, 200),
     ("PUT", "/api/account"): ({"json": {"ai_reviews_enabled": True}}, 200),
+    # Only the victim has a picture.
+    ("GET", "/api/account/avatar"): ({}, 404),
     # Admin routes.
     ("GET", "/api/users"): ({}, 403),
     ("POST", "/api/users"): ({"json": {"email": "new@example.test"}}, 403),
@@ -260,6 +263,8 @@ def test_writes_do_not_touch_other_users(pair, monkeypatch):
     fill(victim, 2)
     with system_session() as db:
         db.get(User, viewer).ai_reviews_enabled = True
+        victim_user = db.get(User, victim)
+        victim_user.avatar, victim_user.avatar_type, victim_user.avatar_hash = b"\x89PNG", "image/png", "0" * 16
         db.query(Job).update({"status": "done"})
         db.commit()
 
