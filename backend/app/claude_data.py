@@ -17,7 +17,17 @@ from sqlalchemy.orm import Session
 from app import user_settings
 from app.insights import sleep as sleep_insights
 from app.insights import training
-from app.models import Activity, ActivityReview, ActivitySample, BodyComp, DailySummary, Hrv, JournalEntry, Sleep, UserMetrics
+from app.models import (
+    Activity,
+    ActivityReview,
+    ActivitySample,
+    BodyComp,
+    DailySummary,
+    Hrv,
+    JournalEntry,
+    Sleep,
+    UserMetrics,
+)
 
 MAX_SPLITS = 60
 MAX_REVIEW_CHARS = 20000

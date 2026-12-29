@@ -34,13 +34,13 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/requirements*.txt
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest --cov=app --cov-report=xml --cov-report=term
+          version: "0.14.0" # Same as backend/Dockerfile.
+          working-directory: backend
+      - run: uv sync --locked
+      - run: uv run ruff check --output-format=github
+      - run: uv run pytest --cov=app --cov-report=xml --cov-report=term
         env:
           # Also runs the migration tests, in a database of their own.
           TEST_POSTGRES_URL: postgresql+psycopg://garmin:ci@localhost:5432/garmin
@@ -51,7 +51,7 @@ jobs:
           retention-days: 7
       # The tests use SQLite and create_all, so run the real migrations on Postgres here.
       - name: Apply migrations to Postgres
-        run: alembic upgrade head
+        run: uv run alembic upgrade head
         env:
           DATABASE_URL: postgresql+psycopg://garmin:ci@localhost:5432/garmin
 

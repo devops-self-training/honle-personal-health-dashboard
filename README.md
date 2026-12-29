@@ -134,8 +134,8 @@ Both options use your own claude.ai login. The app holds no Anthropic API key an
 ## Development
 
 ```sh
-# Backend tests (Python 3.12)
-cd backend && pip install -r requirements-dev.txt && pytest
+# Backend tests and lint. uv (https://docs.astral.sh/uv/) installs Python 3.12 and the locked packages.
+cd backend && uv run pytest && uv run ruff check
 
 # Frontend dev server (proxies /api and /garmin to localhost:8000)
 cd frontend && npm install && npm run dev
