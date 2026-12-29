@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation } from "react-router";
 
 /** Page links. On narrow screens the row scrolls: hidden links fade at the edge and the active one is kept in view. */
 export function NavLinks({ items }: { items: readonly (readonly [to: string, label: string])[] }) {

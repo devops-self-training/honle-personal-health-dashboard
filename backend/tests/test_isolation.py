@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from sqlalchemy import func, insert, select, text, update
 
@@ -198,6 +198,8 @@ WRITES = {
     ("POST", "/api/garmin/replay"): ({}, 403),
     # Last: it deletes the member.
     ("POST", "/api/account/delete"): ({"json": {"email": "owner@example.test"}}, 400),
+    # After everything else: it ends the session.
+    ("POST", "/api/account/sign-out-everywhere"): ({}, 200),
 }
 
 # Routes that work without a signed-in user.
@@ -216,10 +218,11 @@ def routes() -> set[tuple[str, str]]:
     from app.main import app
 
     # Both review routes call their id `review_id`, but it is an id in different tables.
+    # Routers are included lazily: iter_route_contexts gives each route with its full path.
     return {
         (method, r.path.replace("/overview/reviews/{review_id}", "/overview/reviews/{health_review_id}"))
-        for r in app.routes
-        if isinstance(r, APIRoute)
+        for r in iter_route_contexts(app.routes)
+        if isinstance(r.route, APIRoute)
         for method in r.methods
     }
 

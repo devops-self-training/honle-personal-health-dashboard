@@ -4,7 +4,7 @@ import logging
 from fastapi import FastAPI
 from mcp.server.transport_security import TransportSecuritySettings
 
-from app import auth, users
+from app import auth, security, users
 from app.api import admin, claude, data, journal, training
 from app.api import users as users_api
 from app.db import system_session
@@ -12,6 +12,7 @@ from app.garmin import webhooks
 from app.mcp_server import TokenAuth, mcp
 
 logging.basicConfig(level=logging.INFO)
+security.install_log_filter()
 
 
 def _build_mcp_app():
@@ -45,6 +46,7 @@ def _fail_interrupted_jobs() -> None:
 
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
+    security.check_secret_key()
     with system_session() as db:
         users.ensure_owner(db)
     _fail_interrupted_jobs()
@@ -66,6 +68,7 @@ app.include_router(webhooks.router)
 app.include_router(claude.router)
 
 app.mount("/mcp", mcp_app)
+app.add_middleware(security.SecurityMiddleware)
 
 
 @app.get("/api/health")

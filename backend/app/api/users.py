@@ -108,6 +108,16 @@ def account_avatar(me: User = Depends(require_user)):
     return Response(data, media_type=kind, headers=headers)
 
 
+@router.post("/account/sign-out-everywhere")
+def sign_out_everywhere(response: Response, me: User = Depends(require_user)):
+    """End every session of this user, also on other devices and in stolen cookies."""
+    with system_session() as db:
+        db.get(User, me.id).session_version += 1
+        db.commit()
+    response.delete_cookie(COOKIE)
+    return {"ok": True}
+
+
 class AccountIn(BaseModel):
     ai_reviews_enabled: bool
 

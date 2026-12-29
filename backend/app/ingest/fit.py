@@ -9,6 +9,7 @@ This path works without official API access. Supported inputs:
 import io
 import json
 import logging
+import tempfile
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import PurePosixPath
@@ -22,6 +23,28 @@ from app.ingest import normalize as n
 log = logging.getLogger(__name__)
 
 SEMICIRCLE_TO_DEG = 180 / 2**31
+
+# An archive says how large its entries are, but that can be a lie (a zip bomb), so reads stop at these limits.
+# Read into memory: one FIT activity, or one JSON file of daily data.
+MAX_FIT_BYTES = 64 * 1024**2
+MAX_JSON_BYTES = 128 * 1024**2
+# Garmin exports hold archives inside the archive. They go to a temporary file, not memory.
+MAX_NESTED_BYTES = 4 * 1024**3
+MAX_NESTING = 3
+
+
+class EntryTooLarge(ValueError):
+    pass
+
+
+def _read_entry(zf: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> bytes:
+    if info.file_size > limit:
+        raise EntryTooLarge(f"{info.filename} is larger than {limit} bytes")
+    with zf.open(info) as fh:
+        data = fh.read(limit + 1)
+    if len(data) > limit:
+        raise EntryTooLarge(f"{info.filename} is larger than {limit} bytes")
+    return data
 
 
 def _naive_utc(value) -> datetime | None:
@@ -202,8 +225,7 @@ def import_sleep(db: Session, rows: list[dict], offsets: dict[date, int]) -> Non
 def _import_fit_entry(db: Session, zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> int:
     """Import one FIT file of an archive. Returns the number of activities (0 or 1)."""
     try:
-        with zf.open(info) as fh:
-            imported = import_fit(db, io.BytesIO(fh.read()))
+        imported = import_fit(db, io.BytesIO(_read_entry(zf, info, MAX_FIT_BYTES)))
         if imported:
             db.commit()
         return int(imported)
@@ -214,12 +236,32 @@ def _import_fit_entry(db: Session, zf: zipfile.ZipFile, info: zipfile.ZipInfo) -
 
 
 def _json_rows(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[dict]:
-    with zf.open(info) as fh:
-        data = json.load(fh)
+    try:
+        data = json.loads(_read_entry(zf, info, MAX_JSON_BYTES))
+    except EntryTooLarge:
+        log.warning("skipping %s: too large", info.filename)
+        return []
     return [r for r in (data if isinstance(data, list) else [data]) if isinstance(r, dict)]
 
 
-def import_zip(db: Session, fileobj: IO[bytes], stats: dict | None = None) -> dict:
+def _import_nested(db: Session, zf: zipfile.ZipFile, info: zipfile.ZipInfo, stats: dict, depth: int) -> None:
+    if depth >= MAX_NESTING:
+        log.warning("skipping %s: archives nested too deep", info.filename)
+        return
+    if info.file_size > MAX_NESTED_BYTES:
+        log.warning("skipping %s: too large", info.filename)
+        return
+    with zf.open(info) as src, tempfile.TemporaryFile() as tmp:
+        while chunk := src.read(1024**2):
+            tmp.write(chunk)
+            if tmp.tell() > MAX_NESTED_BYTES:  # The archive said less than it held.
+                log.warning("skipping %s: too large", info.filename)
+                return
+        tmp.seek(0)
+        import_zip(db, tmp, stats, depth + 1)
+
+
+def import_zip(db: Session, fileobj: IO[bytes], stats: dict | None = None, depth: int = 0) -> dict:
     stats = stats if stats is not None else {"activities": 0, "days": 0, "sleeps": 0}
     uds_rows: list[dict] = []
     sleep_rows: list[dict] = []
@@ -231,8 +273,7 @@ def import_zip(db: Session, fileobj: IO[bytes], stats: dict | None = None) -> di
             if name.endswith(".fit"):
                 stats["activities"] += _import_fit_entry(db, zf, info)
             elif name.endswith(".zip"):
-                with zf.open(info) as fh:
-                    import_zip(db, io.BytesIO(fh.read()), stats)
+                _import_nested(db, zf, info, stats, depth)
             elif name.endswith(".json") and "udsfile" in name:
                 uds_rows += _json_rows(zf, info)
             elif name.endswith(".json") and "sleepdata" in name:

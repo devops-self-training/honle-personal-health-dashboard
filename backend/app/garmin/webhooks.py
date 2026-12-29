@@ -10,6 +10,7 @@ in a background task so Garmin never waits on our database work.
 import hmac
 import logging
 from collections import defaultdict
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
@@ -62,7 +63,13 @@ def _fetch_items(db: Session, item: dict, summary_type: str) -> list[dict]:
     """The item itself, or in ping mode the data behind its callback URL."""
     if "callbackURL" not in item:
         return [item]
-    resp = httpx.get(item["callbackURL"], headers={"Authorization": f"Bearer {oauth.access_token(db)}"}, timeout=60)
+    url = str(item["callbackURL"])
+    # The request carries the Garmin token, so it may only go to Garmin's API.
+    allowed = urlsplit(get_settings().garmin_api_base).hostname
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.hostname != allowed or parts.port not in (None, 443) or parts.username or parts.password:
+        raise ValueError(f"callbackURL is not on {allowed}")
+    resp = httpx.get(url, headers={"Authorization": f"Bearer {oauth.access_token(db)}"}, timeout=60)
     resp.raise_for_status()
     fetched = resp.json()
     return fetched if isinstance(fetched, list) else _items(fetched, summary_type)

@@ -7,4 +7,8 @@ COPY . .
 RUN useradd --create-home app && mkdir -p /data/uploads && chown -R app /data
 USER app
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
+# The client address comes from X-Forwarded-For, read from the right and only past proxies on
+# private networks (Caddy, ingress-nginx). Trusting every address let clients choose their own,
+# which defeats the login lockout.
+ENV UVICORN_FORWARDED_ALLOW_IPS="127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7,::1"
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]

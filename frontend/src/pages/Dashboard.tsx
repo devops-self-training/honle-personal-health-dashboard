@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Card, State } from "../components/Card";
 import { RangePicker } from "../components/RangePicker";
 import { CopyForClaude } from "../components/CopyForClaude";

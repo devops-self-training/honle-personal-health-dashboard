@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router";
 import { Card, State } from "../components/Card";
 import { HabitChart } from "../components/HabitChart";
 import { StatTile } from "../components/StatTile";

@@ -1,4 +1,4 @@
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router";
 import { Card, State } from "../components/Card";
 import { Chart, axisStyle, describe } from "../components/Chart";
 import { ActivityReviews } from "../components/ActivityReviews";
