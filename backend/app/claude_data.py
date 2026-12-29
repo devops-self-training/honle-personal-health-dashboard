@@ -15,9 +15,20 @@ from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app import user_settings
+from app.ingest.normalize import utc_now
 from app.insights import sleep as sleep_insights
 from app.insights import training
-from app.models import Activity, ActivityReview, ActivitySample, BodyComp, DailySummary, Hrv, JournalEntry, Sleep, UserMetrics
+from app.models import (
+    Activity,
+    ActivityReview,
+    ActivitySample,
+    BodyComp,
+    DailySummary,
+    Hrv,
+    JournalEntry,
+    Sleep,
+    UserMetrics,
+)
 
 MAX_SPLITS = 60
 MAX_REVIEW_CHARS = 20000
@@ -178,7 +189,7 @@ def save_review(db: Session, activity_id: int, text: str, source: str) -> Activi
 
 
 def list_activities(db: Session, days: int = 30, activity_type: str | None = None, limit: int = 50) -> list[dict]:
-    since = datetime.utcnow() - timedelta(days=days)
+    since = utc_now() - timedelta(days=days)
     q = db.query(Activity).filter(Activity.start_time >= since)
     if activity_type:
         q = q.filter(Activity.activity_type == activity_type)

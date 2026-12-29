@@ -1,7 +1,7 @@
 import io
 import json
 import zipfile
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from fit_tool.fit_file_builder import FitFileBuilder
 from fit_tool.profile.messages.file_id_message import FileIdMessage
@@ -12,7 +12,7 @@ from fit_tool.profile.profile_type import FileType, Manufacturer, Sport
 from app.ingest.fit import import_fit, import_zip
 from app.models import Activity, DailySummary, Sleep
 
-START = datetime(2026, 11, 20, 7, 0, tzinfo=timezone.utc)
+START = datetime(2026, 11, 20, 7, 0, tzinfo=UTC)
 
 
 def make_fit() -> bytes:

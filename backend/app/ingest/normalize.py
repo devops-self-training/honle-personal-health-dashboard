@@ -7,7 +7,7 @@ merge instead of erasing each other.
 """
 
 from collections.abc import Iterable
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -15,10 +15,15 @@ from sqlalchemy.orm import Session
 from app.models import Activity, ActivitySample, BestEffort, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
 
 
+def utc_now() -> datetime:
+    """The current time in UTC without tzinfo, like every time in the database."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
 def utc_from_epoch(seconds: float | int | None) -> datetime | None:
     if seconds is None:
         return None
-    return datetime.fromtimestamp(seconds, tz=timezone.utc).replace(tzinfo=None)
+    return datetime.fromtimestamp(seconds, tz=UTC).replace(tzinfo=None)
 
 
 def intensity_minutes(moderate: float | None, vigorous: float | None) -> float | None:

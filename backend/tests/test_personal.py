@@ -7,7 +7,7 @@ import base64
 import io
 import json
 import zipfile
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -18,7 +18,7 @@ from tests.test_fit_import import START, make_fit
 
 DAY = date(2026, 11, 20)
 # Local day starts 2026-11-20T00:00 at UTC+7 = 2026-11-19T17:00Z.
-DAY_START_MS = int(datetime(2026, 11, 19, 17, tzinfo=timezone.utc).timestamp() * 1000)
+DAY_START_MS = int(datetime(2026, 11, 19, 17, tzinfo=UTC).timestamp() * 1000)
 GOOD_KEY = "GCDC_test-key-123"
 RealPersonalApi = personal.PersonalApi
 

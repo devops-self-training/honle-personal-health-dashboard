@@ -7,7 +7,7 @@ request to a 90-day window, so history is requested window by window.
 
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 
@@ -24,7 +24,7 @@ WINDOW = timedelta(days=90)
 
 def windows(days: int, now: datetime | None = None) -> list[tuple[int, int]]:
     """(start, end) epoch-second pairs covering the last `days`, newest first."""
-    end = now or datetime.now(timezone.utc)
+    end = now or datetime.now(UTC)
     oldest = end - timedelta(days=days)
     out = []
     while end > oldest:

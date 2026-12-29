@@ -8,7 +8,7 @@ import statistics
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 
-from app.models import Activity, Hrv, Sleep, DailySummary
+from app.models import Activity, DailySummary, Hrv, Sleep
 
 DEEP_MIN_SHARE = 0.13
 REM_MIN_SHARE = 0.18

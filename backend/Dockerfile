@@ -1,8 +1,12 @@
 FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY pyproject.toml uv.lock ./
+# uv is only mounted for this step, so it is not in the image. Bytecode is compiled here because
+# the root filesystem is read-only in the cluster.
+RUN --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/bin/uv \
+    UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 uv sync --locked --no-dev --no-cache
+ENV PATH="/app/.venv/bin:$PATH"
 COPY . .
 RUN useradd --create-home app && mkdir -p /data/uploads && chown -R app /data
 USER app
