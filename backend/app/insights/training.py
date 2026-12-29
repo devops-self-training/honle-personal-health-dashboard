@@ -14,6 +14,8 @@ from app.models import Activity, ActivitySample, BestEffort, DailySummary, Goal
 
 WEEK = 7
 USUAL = 28
+# Longest trend load() computes, so a caller cannot make it loop without end.
+MAX_DAYS = 730
 RECORD_DISTANCES = (1000, 5000, 10000)
 RECORDS_SHOWN = 3
 # Faster than any runner: a GPS jump, not movement.
@@ -67,6 +69,7 @@ def load(db: Session, days: int = 90) -> dict:
 
     It counts up to the last day with data, so days that are not synced yet do not look like rest.
     """
+    days = max(1, min(int(days), MAX_DAYS))
     last_daily = db.query(func.max(DailySummary.day)).scalar()
     newest = db.query(Activity).order_by(Activity.start_time.desc()).first()
     oldest = db.query(Activity).order_by(Activity.start_time).first()

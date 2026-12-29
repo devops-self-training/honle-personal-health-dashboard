@@ -90,14 +90,17 @@ def _start_import(db: Session, background: BackgroundTasks, path: Path, name: st
 @router.post("/api/import")
 def upload(file: UploadFile, background: BackgroundTasks, db: Session = Depends(get_db)):
     name = _checked_name(file.filename)
-    dest = _upload_dir() / f"{uuid.uuid4().hex}{Path(name).suffix.lower()}"
+    # The suffix comes from the allowlist, not the client, so the path holds no user input.
+    suffix = next(ext for ext in ALLOWED_UPLOADS if name.lower().endswith(ext))
+    dest = _upload_dir() / f"{uuid.uuid4().hex}{suffix}"
     limit = get_settings().max_upload_bytes
     with dest.open("wb") as out:
         while chunk := file.file.read(1024**2):
             out.write(chunk)
             if out.tell() > limit:
                 break
-    if dest.stat().st_size > limit:
+        too_large = out.tell() > limit
+    if too_large:
         dest.unlink()
         raise HTTPException(413, "The file is too large")
     return _start_import(db, background, dest, name)
