@@ -15,6 +15,11 @@ from sqlalchemy.orm import Session
 from app.models import Activity, ActivitySample, BestEffort, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
 
 
+def utc_now() -> datetime:
+    """The current time in UTC without tzinfo, like every time in the database."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
 def utc_from_epoch(seconds: float | int | None) -> datetime | None:
     if seconds is None:
         return None

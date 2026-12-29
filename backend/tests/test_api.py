@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 
-from app.ingest.normalize import upsert_activity, upsert_daily, upsert_sleep
+from app.ingest.normalize import upsert_activity, upsert_daily, upsert_sleep, utc_now
 
 
 def seed(db):
@@ -9,7 +9,7 @@ def seed(db):
         day = today - timedelta(days=i)
         upsert_daily(db, day, steps=8000 + i, resting_hr=50, intensity_minutes=10)
         upsert_sleep(db, day, duration_s=7 * 3600, score=75, start_time=datetime.combine(day, datetime.min.time()) - timedelta(hours=1), end_time=datetime.combine(day, datetime.min.time()) + timedelta(hours=6))
-    start = datetime.utcnow().replace(microsecond=0) - timedelta(days=1)
+    start = utc_now().replace(microsecond=0) - timedelta(days=1)
     samples = [dict(ts=start + timedelta(seconds=i), lat=52.37 + i * 1e-5, lon=4.89, hr=150) for i in range(100)]
     upsert_activity(db, start, samples=samples, activity_type="running", distance_m=5000, duration_s=1500, avg_hr=150)
     db.commit()

@@ -7,7 +7,7 @@ developer portal docs once your program application is approved.
 import base64
 import hashlib
 import secrets
-from datetime import datetime, timedelta
+from datetime import timedelta
 from urllib.parse import urlencode
 
 import httpx
@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.crypto import decrypt, encrypt
 from app.db import ScopedSession
+from app.ingest.normalize import utc_now
 from app.models import GarminAccount
 
 REFRESH_MARGIN = timedelta(minutes=5)
@@ -68,7 +69,7 @@ def _store_tokens(account: GarminAccount, data: dict) -> None:
     account.access_token_enc = encrypt(data["access_token"])
     if data.get("refresh_token"):
         account.refresh_token_enc = encrypt(data["refresh_token"])
-    account.access_expires_at = datetime.utcnow() + timedelta(seconds=int(data.get("expires_in", 3600)))
+    account.access_expires_at = utc_now() + timedelta(seconds=int(data.get("expires_in", 3600)))
 
 
 def finish_connect(db: Session, code: str, state: str) -> GarminAccount:
@@ -110,7 +111,7 @@ def access_token(db: Session) -> str:
     account = get_account(db)
     if not account.connected or not account.access_token_enc:
         raise RuntimeError("Garmin account not connected")
-    if account.access_expires_at and account.access_expires_at - REFRESH_MARGIN > datetime.utcnow():
+    if account.access_expires_at and account.access_expires_at - REFRESH_MARGIN > utc_now():
         return decrypt(account.access_token_enc)
     resp = httpx.post(
         s.garmin_token_url,

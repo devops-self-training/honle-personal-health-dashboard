@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app import user_settings
 from app.api.common import activity_dict, date_range, row
 from app.auth import get_db, require_user
+from app.ingest.normalize import utc_now
 from app.insights import sleep as sleep_insights
 from app.models import Activity, BodyComp, DailySummary, Hrv, Sleep, UserMetrics
 
@@ -30,7 +31,7 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
         value, when = _latest(db, model, attr, order_col)
         return {"value": value, "date": when}
 
-    week_ago = datetime.utcnow() - timedelta(days=7)
+    week_ago = utc_now() - timedelta(days=7)
     week = db.query(func.coalesce(func.sum(Activity.distance_m), 0), func.count(Activity.id)).filter(Activity.start_time >= week_ago).one()
 
     week_intensity = db.query(func.sum(DailySummary.intensity_minutes)).filter(DailySummary.day > date.today() - timedelta(days=7)).scalar()

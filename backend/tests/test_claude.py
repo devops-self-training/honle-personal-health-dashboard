@@ -4,13 +4,13 @@ from datetime import date, datetime, timedelta
 from fastapi.testclient import TestClient
 
 from app import claude_data
-from app.ingest.normalize import upsert_activity, upsert_daily, upsert_hrv, upsert_sleep
+from app.ingest.normalize import upsert_activity, upsert_daily, upsert_hrv, upsert_sleep, utc_now
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
 
 def seed(db):
-    start = datetime.utcnow().replace(microsecond=0) - timedelta(days=1)
+    start = utc_now().replace(microsecond=0) - timedelta(days=1)
     # 3 km due north at ~5:00/km (about 0.00899 deg latitude per km), HR rising.
     samples = [
         dict(ts=start + timedelta(seconds=i), lat=10.0 + i * (0.00899 / 300), lon=106.0, hr=140 + i // 60, altitude_m=10 + i / 100)
