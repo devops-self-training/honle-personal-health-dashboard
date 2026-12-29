@@ -629,6 +629,9 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+lint = [
+    { name = "ruff" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -655,6 +658,7 @@ dev = [
     { name = "pytest-cov", specifier = "==6.0.0" },
     { name = "ruff", specifier = "==0.17.8" },
 ]
+lint = [{ name = "ruff", specifier = "==0.17.8" }]
 
 [[package]]
 name = "httpcore"
