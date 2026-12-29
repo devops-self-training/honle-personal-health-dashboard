@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router";
 import { Avatar } from "./components/Avatar";
 import { State } from "./components/Card";
 import { NavLinks } from "./components/NavLinks";

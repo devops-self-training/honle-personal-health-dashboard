@@ -8,7 +8,7 @@ os.environ.update(
     ADMIN_USERNAME="admin",
     ADMIN_PASSWORD_HASH=PasswordHasher().hash("pw"),
     FERNET_KEY=Fernet.generate_key().decode(),
-    SECRET_KEY="test",
+    SECRET_KEY="test-" + "x" * 40,
     COOKIE_SECURE="false",
     PUBLIC_BASE_URL="https://example.test",
     OWNER_EMAIL="owner@example.test",

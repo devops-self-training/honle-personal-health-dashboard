@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { Card, State } from "../components/Card";
 import { Note, type Message } from "../components/Note";
 import { AiReviewsCard } from "../components/AccountCards";

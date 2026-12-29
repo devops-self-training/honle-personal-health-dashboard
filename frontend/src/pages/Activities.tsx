@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router";
 import { Card, State } from "../components/Card";
 import { RangePicker } from "../components/RangePicker";
 import { fmt, isoDaysAgo } from "../lib/format";

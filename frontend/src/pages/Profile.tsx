@@ -33,6 +33,12 @@ export function Profile() {
     window.dispatchEvent(new Event("auth:logout"));
   }
 
+  async function signOutEverywhere() {
+    if (!window.confirm("Sign out on every device?")) return;
+    await api("/api/account/sign-out-everywhere", { method: "POST" }).catch(() => undefined);
+    window.dispatchEvent(new Event("auth:logout"));
+  }
+
   return (
     <>
       <div className="page-head">
@@ -70,6 +76,10 @@ export function Profile() {
           ) : (
             <p className="small">Password sign-in only. Single sign-on links itself the first time you use it.</p>
           )}
+          <div className="btn-row">
+            <button onClick={signOutEverywhere}>Sign out everywhere</button>
+            <span className="muted small">Ends your sessions on every device, also ones you no longer have.</span>
+          </div>
           <p className="muted small">
             Your name and picture come from your sign-in account, such as GitHub, and are updated each time you sign in. To change them, change them there.
           </p>

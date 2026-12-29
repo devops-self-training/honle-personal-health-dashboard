@@ -51,6 +51,8 @@ class User(SystemOnly, Base):
     avatar_type: Mapped[str | None] = mapped_column(String(32))
     # Part of the picture URL, so browsers can cache it until it changes.
     avatar_hash: Mapped[str | None] = mapped_column(String(16))
+    # Part of every session cookie. Raising it signs the user out on every device.
+    session_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class UserIdentity(SystemOnly, Base):

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Card, State } from "../components/Card";
 import { Note, type Message } from "../components/Note";
 import { RangePicker } from "../components/RangePicker";

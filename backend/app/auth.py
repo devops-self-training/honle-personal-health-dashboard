@@ -28,7 +28,11 @@ FLOW_COOKIE = "oidc_flow"
 FLOW_PATH = "/api/auth"
 FLOW_MAX_AGE_S = 10 * 60
 MAX_FAILURES = 5
+# Per username from all addresses together, because an address can be faked or shared.
+MAX_FAILURES_PER_USERNAME = 20
 LOCKOUT_S = 15 * 60
+# Fake addresses must not fill the memory.
+MAX_TRACKED = 10_000
 
 router = APIRouter(prefix="/api/auth")
 _hasher = PasswordHasher()
@@ -44,12 +48,14 @@ def require_user(session: str | None = Cookie(default=None)) -> User:
     if not session:
         raise HTTPException(status_code=401, detail="Not logged in")
     try:
-        user_id = _serializer().loads(session, max_age=get_settings().session_max_age_s).get("uid")
+        payload = _serializer().loads(session, max_age=get_settings().session_max_age_s)
     except BadSignature:
-        user_id = None
+        payload = {}
+    user_id = payload.get("uid")
     with system_session() as db:
         user = db.get(User, user_id) if user_id is not None else None
-    if user is None or not user.active:
+    # "Sign out everywhere" raises the version, which ends every session signed before.
+    if user is None or not user.active or payload.get("sv", 0) != user.session_version:
         raise HTTPException(status_code=401, detail="Session expired")
     return user
 
@@ -79,7 +85,7 @@ def start_session(response: Response, user: User) -> None:
     s = get_settings()
     response.set_cookie(
         COOKIE,
-        _serializer().dumps({"uid": user.id}),
+        _serializer().dumps({"uid": user.id, "sv": user.session_version}),
         max_age=s.session_max_age_s,
         httponly=True,
         secure=s.cookie_secure,
@@ -100,20 +106,36 @@ def _check_password(username: str, password: str) -> bool:
         return False
 
 
+def _forget_old_failures(now: float) -> None:
+    for key in [k for k, times in _failures.items() if not times or now - times[-1] >= LOCKOUT_S]:
+        del _failures[key]
+    # Still full: drop single addresses, keep the per-username counts.
+    if len(_failures) > MAX_TRACKED:
+        for key in [k for k in _failures if k[0] != "*"]:
+            del _failures[key]
+
+
 @router.post("/login")
 def login(body: Login, request: Request, response: Response):
     """The owner's password login."""
     if not get_settings().password_login_enabled:
         raise HTTPException(status_code=403, detail="Password sign-in is turned off")
-    source = (request.client.host if request.client else "?", body.username[:64])
+    username = body.username[:64]
+    source = (request.client.host if request.client else "?", username)
+    everywhere = ("*", username)
     now = time.time()
-    _failures[source] = [t for t in _failures[source] if now - t < LOCKOUT_S]
-    if len(_failures[source]) >= MAX_FAILURES:
+    for key in (source, everywhere):
+        _failures[key] = [t for t in _failures[key] if now - t < LOCKOUT_S]
+    if len(_failures[source]) >= MAX_FAILURES or len(_failures[everywhere]) >= MAX_FAILURES_PER_USERNAME:
         raise HTTPException(status_code=429, detail="Too many attempts, try again later")
     if not _check_password(body.username, body.password):
+        if len(_failures) > MAX_TRACKED:
+            _forget_old_failures(now)
         _failures[source].append(now)
+        _failures[everywhere].append(now)
         raise HTTPException(status_code=401, detail="Wrong username or password")
     _failures.pop(source, None)
+    _failures.pop(everywhere, None)
     with system_session() as db:
         user = users.owner(db)
         if user is None:
