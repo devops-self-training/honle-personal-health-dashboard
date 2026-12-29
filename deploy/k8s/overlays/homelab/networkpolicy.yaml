@@ -1,0 +1,73 @@
+# The API and the web server only take traffic from ingress-nginx, and the API only connects to
+# Postgres, DNS and the internet (Garmin, Cloudflare, Dex through https://dex.honle.fun), never to
+# other addresses inside the cluster or home network. Enforced only if the CNI supports NetworkPolicy.
+#
+# Check before syncing (names differ between clusters):
+#   kubectl get ns ingress-nginx                       # namespace of the ingress controller
+#   kubectl -n kube-system get pods -l k8s-app=kube-dns  # labels of the DNS pods
+#   kubectl run -it --rm dnscheck --image=busybox --restart=Never -- nslookup dex.honle.fun
+#     # must resolve to a public (Cloudflare) address; a 10.x/192.168.x answer needs an extra egress rule
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # HTTPS to the internet only: Garmin, Cloudflare Workers AI, the OIDC provider, avatars.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10"]
+      ports:
+        - protocol: TCP
+          port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  # Serves static files only, so it needs no connections out.
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
