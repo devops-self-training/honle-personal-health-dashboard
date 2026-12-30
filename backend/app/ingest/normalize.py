@@ -62,6 +62,19 @@ def upsert_sleep(db: Session, day: date, **values: Any) -> Sleep:
     return _upsert(db, Sleep, day, values)
 
 
+SLEEP_STAGES = ("deep", "light", "rem", "awake")
+
+
+def sleep_stages(spans) -> list[list] | None:
+    """Clean stage spans of (start epoch s, end epoch s, stage): known stages only, in order, without empty spans."""
+    out = sorted(
+        [int(start), int(end), stage]
+        for start, end, stage in spans
+        if stage in SLEEP_STAGES and start is not None and end is not None and end > start
+    )
+    return out or None
+
+
 def upsert_hrv(db: Session, day: date, **values: Any) -> Hrv:
     return _upsert(db, Hrv, day, values)
 

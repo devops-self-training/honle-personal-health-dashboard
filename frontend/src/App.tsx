@@ -1,8 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes } from "react-router";
-import { Avatar } from "./components/Avatar";
+import { Navigate, Route, Routes } from "react-router";
 import { State } from "./components/Card";
-import { NavLinks } from "./components/NavLinks";
+import { Nav } from "./components/Nav";
 import { ApiError, api } from "./lib/api";
 import { MeContext, type Me } from "./lib/me";
 import { Login } from "./pages/Login";
@@ -120,15 +119,7 @@ export function App() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <nav className="nav">
-        <NavLinks items={NAV} />
-        <Link to="/profile" className="nav-profile" title={`Profile: ${me.email}`} aria-label="Profile">
-          <Avatar user={me} size={30} />
-        </Link>
-        <button className="link logout" onClick={logout} title={`Signed in as ${me.email}`}>
-          Sign out
-        </button>
-      </nav>
+      <Nav items={NAV} me={me} onLogout={logout} />
       <main className="content" id="main" tabIndex={-1}>
         <Suspense fallback={<State loading cards={4} />}>
         <Routes>

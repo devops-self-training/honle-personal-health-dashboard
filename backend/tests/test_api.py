@@ -81,3 +81,23 @@ def test_startup_fails_interrupted_jobs(db):
     db.expire_all()
     job = db.query(Job).one()
     assert job.status == "error" and "restart" in job.detail
+
+
+def test_sleep_night_detail(authed, db):
+    seed(db)
+    day = date.today()
+    start = datetime.combine(day, datetime.min.time()) - timedelta(hours=1)
+    epoch = int((start - datetime(1970, 1, 1)).total_seconds())
+    upsert_sleep(db, day, tz_offset_s=3600, stages=[[epoch, epoch + 600, "awake"], [epoch + 600, epoch + 3600, "deep"]])
+    db.commit()
+
+    nights = authed.get("/api/sleep").json()
+    assert "stages" not in nights[-1] and nights[-1]["has_stages"] is True
+
+    night = authed.get(f"/api/sleep/night/{day}").json()
+    # Stored in UTC; served in local time, one hour ahead here.
+    local = datetime.combine(day, datetime.min.time())
+    assert night["stages"][0] == {"start": local.isoformat(), "end": (local + timedelta(minutes=10)).isoformat(), "stage": "awake"}
+    assert night["usual"]["nights"] == 9 and night["usual"]["duration_s"] == 7 * 3600
+    assert night["older"] == str(day - timedelta(days=1)) and night["newer"] is None
+    assert authed.get(f"/api/sleep/night/{day - timedelta(days=30)}").status_code == 404

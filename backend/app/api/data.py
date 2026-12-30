@@ -11,7 +11,7 @@ from app.api.common import activity_dict, date_range, row
 from app.auth import get_db, require_user
 from app.ingest.normalize import utc_now
 from app.insights import sleep as sleep_insights
-from app.models import Activity, BodyComp, DailySummary, Hrv, Sleep, UserMetrics
+from app.models import Activity, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 
@@ -150,17 +150,78 @@ def health_daily(from_: date | None = Query(None, alias="from"), to: date | None
 def sleep_list(from_: date | None = Query(None, alias="from"), to: date | None = None, db: Session = Depends(get_db)):
     from_, to = date_range(from_, to)
     rows = db.query(Sleep).filter(Sleep.day.between(from_, to)).order_by(Sleep.day)
-    out = []
-    for s in rows:
-        offset = timedelta(seconds=s.tz_offset_s or 0)
-        out.append(
-            row(
-                s,
-                start_local=s.start_time + offset if s.start_time else None,
-                end_local=s.end_time + offset if s.end_time else None,
-            )
-        )
+    return [_sleep_row(s) for s in rows]
+
+
+def _sleep_row(s: Sleep) -> dict:
+    """One night without its stage timeline, which only the night detail sends."""
+    offset = timedelta(seconds=s.tz_offset_s or 0)
+    out = row(
+        s,
+        start_local=s.start_time + offset if s.start_time else None,
+        end_local=s.end_time + offset if s.end_time else None,
+        has_stages=bool(s.stages),
+    )
+    out.pop("stages", None)
     return out
+
+
+BASELINE_NIGHTS = 14
+
+
+@router.get("/sleep/night/{day}")
+def sleep_night(day: date, db: Session = Depends(get_db)):
+    """One night in detail: stage timeline, overnight heart rate, HRV, and the usual values of the nights before."""
+    s = db.get(Sleep, day)
+    if s is None:
+        raise HTTPException(404, "No sleep recorded for this night")
+    offset = timedelta(seconds=s.tz_offset_s or 0)
+    epoch = datetime(1970, 1, 1)
+
+    def local(ts: int) -> datetime:
+        return epoch + timedelta(seconds=ts) + offset
+
+    stages = [{"start": local(a), "end": local(b), "stage": stage} for a, b, stage in s.stages or []]
+
+    hr = []
+    if s.start_time and s.end_time:
+        first = (s.start_time + offset).replace(minute=0, second=0, microsecond=0)
+        hours = db.query(HrHourly).filter(HrHourly.hour_local.between(first, s.end_time + offset)).order_by(HrHourly.hour_local)
+        hr = [{"hour": h.hour_local, "bpm": round(h.hr_sum / h.hr_count, 1)} for h in hours if h.hr_count]
+
+    hrv = db.get(Hrv, day)
+    daily = db.get(DailySummary, day)
+
+    before = db.query(Sleep).filter(Sleep.day < day).order_by(Sleep.day.desc()).limit(BASELINE_NIGHTS).all()
+    hrv_before = db.query(Hrv).filter(Hrv.day < day, Hrv.day >= day - timedelta(days=BASELINE_NIGHTS)).all()
+    rhr_before = db.query(DailySummary).filter(DailySummary.day < day, DailySummary.day >= day - timedelta(days=BASELINE_NIGHTS)).all()
+
+    def mean(values) -> float | None:
+        values = [v for v in values if v is not None]
+        return round(sum(values) / len(values), 1) if values else None
+
+    newer = db.query(func.min(Sleep.day)).filter(Sleep.day > day).scalar()
+    older = db.query(func.max(Sleep.day)).filter(Sleep.day < day).scalar()
+    return {
+        "night": _sleep_row(s),
+        "stages": stages,
+        "hr": hr,
+        "hrv": {"last_night_avg": hrv.last_night_avg, "last_night_5min_high": hrv.last_night_5min_high, "status": hrv.status} if hrv else None,
+        "resting_hr": daily.resting_hr if daily else None,
+        "usual": {
+            "nights": len(before),
+            "duration_s": mean(b.duration_s for b in before),
+            "deep_s": mean(b.deep_s for b in before),
+            "light_s": mean(b.light_s for b in before),
+            "rem_s": mean(b.rem_s for b in before),
+            "awake_s": mean(b.awake_s for b in before),
+            "score": mean(b.score for b in before),
+            "hrv": mean(h.last_night_avg for h in hrv_before),
+            "resting_hr": mean(d.resting_hr for d in rhr_before),
+        },
+        "older": older,
+        "newer": newer,
+    }
 
 
 @router.get("/sleep/insights")

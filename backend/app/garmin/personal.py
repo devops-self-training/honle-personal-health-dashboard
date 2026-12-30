@@ -236,6 +236,8 @@ def map_heart_rate(db: Session, hr: dict) -> None:
 
 
 def map_sleep(db: Session, sleep: dict) -> None:
+    if isinstance(sleep.get("dailySleepDTO"), dict):  # The wrapped form carries the stage timeline beside the summary.
+        sleep = {**sleep["dailySleepDTO"], "sleepLevels": sleep.get("sleepLevels")}
     if not sleep.get("sleepStartTimestampGMT") or not sleep.get("calendarDate"):
         return
     day = date.fromisoformat(sleep["calendarDate"])

@@ -88,6 +88,11 @@ class FakeGarmin:
                 "sleepEndTimestampGMT": start + 16320_000, "sleepStartTimestampLocal": start + 7 * 3600_000,
                 "deepSleepSeconds": 4500, "lightSleepSeconds": 9000, "remSleepSeconds": 2220, "awakeSleepSeconds": 600,
                 "averageRespirationValue": 18.0, "sleepScores": {"overall": {"value": 54, "qualifierKey": "POOR"}},
+                "sleepLevels": [
+                    {"startGMT": "2026-11-19T22:00:00.0", "endGMT": "2026-11-19T22:30:00.0", "activityLevel": 1.0},
+                    {"startGMT": "2026-11-19T22:30:00.0", "endGMT": "2026-11-19T23:00:00.0", "activityLevel": 0.0},
+                    {"startGMT": "2026-11-19T23:00:00.0", "endGMT": "2026-11-19T23:01:00.0", "activityLevel": -1.0},
+                ],
             })
         if path.startswith("/hrv-service/hrv/"):
             if not path.endswith(d):
@@ -128,6 +133,8 @@ def test_sync_maps_everything(db):
     assert h.hr_count == 2 and h.hr_sum == 126
     s = db.get(Sleep, DAY)
     assert (s.score, s.duration_s, s.deep_s, s.tz_offset_s, s.avg_respiration) == (54, 15720, 4500, 7 * 3600, 18.0)
+    t = int(datetime(2026, 11, 19, 22, tzinfo=UTC).timestamp())
+    assert s.stages == [[t, t + 1800, "light"], [t + 1800, t + 3600, "deep"]]
     assert db.get(Hrv, DAY).status == "BALANCED"
     m = db.get(UserMetrics, DAY)
     assert m.vo2max == 44.5 and m.fitness_age == 26.4
