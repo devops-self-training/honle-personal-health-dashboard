@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 
 
 @router.get("/training/load")
-def load(days: int = Query(90, ge=7, le=730), db: Session = Depends(get_db)):
+def load(days: int = Query(90, ge=7, le=training.MAX_DAYS), db: Session = Depends(get_db)):
     return training.load(db, days)
 
 

@@ -143,6 +143,7 @@ READS = {
     "/api/health/daily": "",
     "/api/sleep": "",
     "/api/sleep/insights": "",
+    "/api/sleep/night/{day}": "",
     "/api/body": "",
     "/api/training/load": "",
     "/api/training/records": "",

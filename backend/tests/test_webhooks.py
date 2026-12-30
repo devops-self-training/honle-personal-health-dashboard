@@ -72,6 +72,11 @@ def test_sleep_hrv_body(client, db, connected):
             "startTimeOffsetInSeconds": 3600, "durationInSeconds": 27000, "deepSleepDurationInSeconds": 5400,
             "lightSleepDurationInSeconds": 14400, "remSleepInSeconds": 6000, "awakeDurationInSeconds": 1200,
             "overallSleepScore": {"value": 82, "qualifierKey": "GOOD"},
+            "sleepLevelsMap": {
+                "light": [{"startTimeInSeconds": 1796164200, "endTimeInSeconds": 1796166000}],
+                "deep": [{"startTimeInSeconds": 1796166000, "endTimeInSeconds": 1796169600}],
+                "unmeasurable": [{"startTimeInSeconds": 1796169600, "endTimeInSeconds": 1796169660}],
+            },
         }]},
     )
     client.post(f"{URL}/hrv", json={"hrv": [{"userId": "user-1", "calendarDate": "2026-12-02", "lastNightAvg": 61, "lastNight5MinHigh": 90}]})
@@ -79,6 +84,7 @@ def test_sleep_hrv_body(client, db, connected):
     db.expire_all()
     s = db.get(Sleep, date(2026, 12, 2))
     assert s.score == 82 and s.deep_s == 5400 and s.tz_offset_s == 3600
+    assert s.stages == [[1796164200, 1796166000, "light"], [1796166000, 1796169600, "deep"]]
     assert db.get(Hrv, date(2026, 12, 2)).last_night_avg == 61
     assert db.query(BodyComp).one().weight_kg == 72.5
 

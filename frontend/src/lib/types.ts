@@ -49,6 +49,33 @@ export type SleepRow = {
   score: number | null;
   avg_spo2: number | null;
   avg_respiration: number | null;
+  /** True when Garmin sent the stage timeline, which only the night detail carries. */
+  has_stages?: boolean;
+};
+
+export type SleepStage = "deep" | "light" | "rem" | "awake";
+export type StageSpan = { start: string; end: string; stage: SleepStage };
+
+/** One night from /api/sleep/night/{day}. `usual` averages the 14 nights before it. */
+export type SleepNight = {
+  night: SleepRow;
+  stages: StageSpan[];
+  hr: { hour: string; bpm: number }[];
+  hrv: { last_night_avg: number | null; last_night_5min_high: number | null; status: string | null } | null;
+  resting_hr: number | null;
+  usual: {
+    nights: number;
+    duration_s: number | null;
+    deep_s: number | null;
+    light_s: number | null;
+    rem_s: number | null;
+    awake_s: number | null;
+    score: number | null;
+    hrv: number | null;
+    resting_hr: number | null;
+  };
+  older: string | null;
+  newer: string | null;
 };
 
 export type Insight = { id: string; level: "good" | "info" | "warn"; title: string; detail: string; numbers: Record<string, number | string> };

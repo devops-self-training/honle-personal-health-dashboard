@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 
 /** Page links. On narrow screens the row scrolls: hidden links fade at the edge and the active one is kept in view. */
-export function NavLinks({ items }: { items: readonly (readonly [to: string, label: string])[] }) {
+export function NavLinks({ items, id }: { items: readonly (readonly [to: string, label: string])[]; id?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
   const [more, setMore] = useState({ left: false, right: false });
@@ -35,7 +35,7 @@ export function NavLinks({ items }: { items: readonly (readonly [to: string, lab
   }, [pathname]);
 
   return (
-    <div ref={ref} onScroll={measure} className={`nav-links${more.left ? " more-left" : ""}${more.right ? " more-right" : ""}`}>
+    <div ref={ref} id={id} onScroll={measure} className={`nav-links${more.left ? " more-left" : ""}${more.right ? " more-right" : ""}`}>
       {items.map(([to, label]) => (
         <NavLink key={to} to={to} end={to === "/"}>
           {label}

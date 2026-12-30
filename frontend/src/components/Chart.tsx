@@ -3,10 +3,17 @@ import type { EChartsOption } from "echarts";
 import { echarts } from "../lib/echarts";
 import { chartColors, useDark } from "../lib/theme";
 
-type Props = { option: (c: ReturnType<typeof chartColors>) => EChartsOption; height?: number; /** What the chart shows, for screen readers. */ label: string };
+type Props = {
+  option: (c: ReturnType<typeof chartColors>) => EChartsOption;
+  height?: number;
+  /** What the chart shows, for screen readers. */
+  label: string;
+  /** ECharts events, for example `{ click: (p) => … }`. */
+  onEvents?: Record<string, (params: unknown) => void>;
+};
 
 /** ECharts wrapper that applies light/dark colours from the system theme. */
-export function Chart({ option, height = 260, label }: Props) {
+export function Chart({ option, height = 260, label, onEvents }: Readonly<Props>) {
   const dark = useDark();
   const c = chartColors(dark);
   const base: EChartsOption = {
@@ -18,7 +25,7 @@ export function Chart({ option, height = 260, label }: Props) {
   };
   return (
     <div role="img" aria-label={label}>
-      <ReactECharts echarts={echarts} notMerge option={{ ...base, ...option(c) }} style={{ height, width: "100%" }} />
+      <ReactECharts echarts={echarts} notMerge option={{ ...base, ...option(c) }} style={{ height, width: "100%" }} onEvents={onEvents} />
     </div>
   );
 }

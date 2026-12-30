@@ -221,6 +221,8 @@ class Sleep(UserKeyed, Base):
     score: Mapped[float | None] = mapped_column(Float)
     avg_spo2: Mapped[float | None] = mapped_column(Float)
     avg_respiration: Mapped[float | None] = mapped_column(Float)
+    # Stage timeline: [[start, end, stage], ...], UTC epoch seconds; stage is deep, light, rem or awake.
+    stages: Mapped[list | None] = mapped_column(JSON)
 
 
 class Hrv(UserKeyed, Base):

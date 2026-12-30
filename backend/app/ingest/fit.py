@@ -192,6 +192,26 @@ def import_uds(db: Session, rows: list[dict]) -> dict[date, int]:
     return offsets
 
 
+# `activityLevel` in Garmin Connect's sleepLevels.
+CONNECT_STAGES = {0: "deep", 1: "light", 2: "rem", 3: "awake"}
+
+
+def _connect_stages(levels) -> list[list] | None:
+    spans = []
+    for level in levels or []:
+        if not isinstance(level, dict):
+            continue
+        start, end = _parse_ts(level.get("startGMT")), _parse_ts(level.get("endGMT"))
+        stage = CONNECT_STAGES.get(int(level["activityLevel"])) if isinstance(level.get("activityLevel"), (int, float)) else None
+        if start and end:
+            spans.append((_epoch(start), _epoch(end), stage))
+    return n.sleep_stages(spans)
+
+
+def _epoch(naive_utc: datetime) -> int:
+    return int((naive_utc - datetime(1970, 1, 1)).total_seconds())
+
+
 def import_sleep(db: Session, rows: list[dict], offsets: dict[date, int]) -> None:
     """Sleep from the export (`*sleepData*.json`) or the live `dailySleepData` DTO."""
     for row in rows:
@@ -219,6 +239,7 @@ def import_sleep(db: Session, rows: list[dict], offsets: dict[date, int]) -> Non
             score=score,
             avg_spo2=spo2.get("averageSPO2") or row.get("averageSpO2Value"),
             avg_respiration=row.get("averageRespiration") or row.get("averageRespirationValue"),
+            stages=_connect_stages(row.get("sleepLevels")),
         )
 
 

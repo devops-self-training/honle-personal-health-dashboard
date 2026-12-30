@@ -4,6 +4,7 @@ from argon2 import PasswordHasher
 from cryptography.fernet import Fernet
 
 os.environ.update(
+    DATABASE_URL="sqlite://",
     WEBHOOK_SECRET="hook-secret",
     ADMIN_USERNAME="admin",
     ADMIN_PASSWORD_HASH=PasswordHasher().hash("pw"),

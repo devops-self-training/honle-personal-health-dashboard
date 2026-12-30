@@ -6,7 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str = "postgresql+psycopg://garmin:garmin@db:5432/garmin"
+    # Required: set DATABASE_URL in the environment. No default, so no password lives in the code.
+    database_url: str
 
     # Signs session cookies. Generate with `python -m app.genkeys`.
     secret_key: str = "change-me"

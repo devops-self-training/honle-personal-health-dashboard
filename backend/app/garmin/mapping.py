@@ -75,6 +75,13 @@ def handle_sleeps(db: Session, item: dict) -> None:
     score = item.get("overallSleepScore")
     spo2 = item.get("timeOffsetSleepSpo2") or {}
     resp = item.get("timeOffsetSleepRespiration") or {}
+    levels = item.get("sleepLevelsMap") or {}
+    stages = n.sleep_stages(
+        (span.get("startTimeInSeconds"), span.get("endTimeInSeconds"), stage)
+        for stage, spans in levels.items()
+        for span in spans or []
+        if isinstance(span, dict)
+    )
     n.upsert_sleep(
         db,
         day,
@@ -89,6 +96,7 @@ def handle_sleeps(db: Session, item: dict) -> None:
         score=score.get("value") if isinstance(score, dict) else score,
         avg_spo2=sum(spo2.values()) / len(spo2) if spo2 else None,
         avg_respiration=sum(resp.values()) / len(resp) if resp else None,
+        stages=stages,
     )
 
 
