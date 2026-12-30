@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 import { State } from "./components/Card";
 import { Nav } from "./components/Nav";
 import { ApiError, api } from "./lib/api";
@@ -45,6 +45,7 @@ const Sleep = lazy(() => loadPage(() => import("./pages/Sleep")).then((m) => ({ 
 const Body = lazy(() => loadPage(() => import("./pages/Body")).then((m) => ({ default: m.Body })));
 const Calendar = lazy(() => loadPage(() => import("./pages/Calendar")).then((m) => ({ default: m.Calendar })));
 const Profile = lazy(() => loadPage(() => import("./pages/Profile")).then((m) => ({ default: m.Profile })));
+const Landing = lazy(() => loadPage(() => import("./pages/Landing")).then((m) => ({ default: m.Landing })));
 const Settings = lazy(() => loadPage(() => import("./pages/Settings")).then((m) => ({ default: m.Settings })));
 
 const NAV = [
@@ -63,6 +64,7 @@ export function App() {
   const [auth, setAuth] = useState<"checking" | "in" | "out" | "failed">("checking");
   const [me, setMe] = useState<Me | null>(null);
   const [problem, setProblem] = useState("");
+  const { pathname, search } = useLocation();
 
   const check = useCallback(() => {
     setAuth("checking");
@@ -106,7 +108,18 @@ export function App() {
       </main>
     );
   }
-  if (auth === "out" || !me) return <Login onLogin={check} />;
+  if (auth === "out" || !me) {
+    // Signed-out visitors to the home page get the landing page. Every other address, and a failed
+    // single sign-on (which comes back to /?login_error=…), shows the sign-in form.
+    if (pathname === "/" && !search.includes("login_error")) {
+      return (
+        <Suspense fallback={null}>
+          <Landing />
+        </Suspense>
+      );
+    }
+    return <Login onLogin={check} />;
+  }
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);

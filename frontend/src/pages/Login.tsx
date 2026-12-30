@@ -50,7 +50,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
   return (
     <main className="login">
       <div className="card login-card">
-        <h1>Garmin Dashboard</h1>
+        <h1>Honle Health</h1>
         <State error={methods.error} loading={!methods.data && !methods.error} onRetry={methods.reload} />
         {ssoError && (
           <p className="state error" role="alert">

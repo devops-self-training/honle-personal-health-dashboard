@@ -1,0 +1,175 @@
+/*
+ * Landing page. One idea: the hero draws one whole day of data, lane by lane, the way the app joins
+ * sleep, movement, heart rate and Body Battery. The hero band keeps its colours in both themes.
+ */
+.landing {
+  --night: #0b1222;
+  --night-hi: #15223f;
+  --night-text: #eef2fa;
+  --night-muted: #a3b0c6;
+  --stage-deep: #4f74e8;
+  --stage-light: #a9d6ff;
+  --stage-rem: #b56cf5;
+  --stage-awake: #ffb067;
+  --move: #ff9a5c;
+  --heart: #ff6b7a;
+  --battery: #4cd4a0;
+  --display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  min-height: 100vh;
+}
+.landing h1, .landing h2, .landing h3, .landing h4, .lp-mark, .lp-readout-time, .lp-monogram { font-family: var(--display); font-optical-sizing: auto; }
+.lp-wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+html:has(.landing) { scroll-behavior: smooth; }
+.landing [id] { scroll-margin-top: 24px; }
+
+/* Bar */
+.lp-bar { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 16px; width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 18px 0; color: var(--night-text); }
+.lp-mark { font-size: 1.15rem; font-weight: 640; letter-spacing: -0.01em; }
+.lp-bar nav { display: flex; align-items: center; gap: 14px; }
+.lp-bar nav > a:not(.lp-button) { color: var(--night-muted); }
+.lp-bar nav > a:not(.lp-button):hover { color: var(--night-text); }
+.lp-bar .theme-toggle, .lp-bar .theme-toggle:hover:not(:disabled) { color: var(--night-muted); background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); }
+
+.lp-button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.22); color: var(--night-text); font-weight: 600; }
+.lp-button:hover { text-decoration: none; background: rgba(255, 255, 255, 0.08); }
+.lp-primary { background: var(--night-text); color: var(--night); border-color: transparent; }
+.lp-primary:hover { background: #ffffff; }
+
+/* The hero band: night colours in both themes */
+.lp-hero {
+  position: relative;
+  padding: 132px 0 72px;
+  color: var(--night-text);
+  background:
+    radial-gradient(70% 60% at 25% 0%, rgba(48, 92, 170, 0.45), transparent 70%),
+    linear-gradient(to bottom, var(--night), var(--night-hi));
+}
+/* Where the band meets the page: a thin line in the colour of waking. */
+.lp-hero::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: linear-gradient(to right, transparent, var(--stage-awake) 30%, var(--stage-awake) 70%, transparent); opacity: 0.7; }
+.lp-hero h1 { max-width: 17ch; margin: 0; font-size: clamp(2.4rem, 6.4vw, 4.6rem); font-weight: 560; line-height: 1.02; letter-spacing: -0.035em; font-variation-settings: "opsz" 96; }
+.lp-lead { max-width: 56ch; margin: 24px 0 0; color: var(--night-muted); font-size: clamp(1.05rem, 1.6vw, 1.2rem); line-height: 1.55; }
+.lp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 32px 0 0; }
+.lp-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px 56px; align-items: end; margin-bottom: 48px; }
+
+/* The readout beside the headline: what the day says at the cursor. */
+.lp-readout { padding: 20px 22px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+.lp-readout-time { margin: 0 0 12px; font-size: 2.6rem; font-weight: 500; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.lp-readout dl { display: grid; gap: 10px; margin: 0; }
+.lp-readout dl > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 8px; align-items: baseline; padding-left: 12px; border-left: 3px solid; }
+.lp-readout dt { color: var(--night-muted); font-size: 0.82rem; }
+.lp-readout dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lp-readout dl > .lp-readout-sleep { border-color: var(--stage-light); }
+.lp-readout dl > .lp-readout-move { border-color: var(--move); }
+.lp-readout dl > .lp-readout-heart { border-color: var(--heart); }
+.lp-readout dl > .lp-readout-battery { border-color: var(--battery); }
+
+.day-art { margin: 0; }
+.day-art svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; }
+.day-plot { border-radius: 12px; }
+.day-plot:focus-visible { outline: 2px solid var(--stage-light); outline-offset: 8px; }
+.da-cursor { stroke: rgba(255, 255, 255, 0.7); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.da-dot { stroke: var(--night); stroke-width: 2; }
+.da-dot-heart { fill: var(--heart); }
+.da-dot-battery { fill: var(--battery); }
+.day-art figcaption { margin-top: 12px; color: var(--night-muted); font-size: 0.85rem; }
+.da-label { fill: var(--night-muted); font: 13px system-ui, sans-serif; }
+.da-track { fill: rgba(255, 255, 255, 0.04); stroke: rgba(255, 255, 255, 0.08); }
+.da-deep { fill: var(--stage-deep); }
+.da-light { fill: var(--stage-light); }
+.da-rem { fill: var(--stage-rem); }
+.da-awake { fill: var(--stage-awake); }
+.da-steps { fill: var(--move); }
+.da-heart, .da-battery { fill: none; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.da-heart { stroke: var(--heart); }
+.da-battery { stroke: var(--battery); }
+/* The one moving thing: the night draws from left to right once. */
+.da-draw { animation: da-reveal 2.4s cubic-bezier(0.6, 0, 0.3, 1) 0.3s both; }
+@keyframes da-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* Morning */
+.lp-body { padding: 24px 0 40px; }
+.lp-section { padding: 64px 0 24px; }
+.lp-section h2 { margin: 0 0 28px; font-size: clamp(1.6rem, 3.2vw, 2.3rem); font-weight: 600; letter-spacing: -0.025em; line-height: 1.1; }
+.lp-section h3 { margin: 0 0 6px; font-size: 1.12rem; font-weight: 620; letter-spacing: -0.01em; }
+.lp-section p { margin: 0; color: var(--muted); line-height: 1.55; }
+.lp-section ul, .lp-section ol { margin: 0; padding: 0; list-style: none; }
+
+
+.lp-sources { display: grid; gap: 14px; }
+.lp-sources li { display: grid; grid-template-columns: 9rem auto minmax(0, 1fr); gap: 8px 24px; align-items: baseline; padding: 20px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lp-sources h3 { margin: 0; }
+.lp-status { justify-self: start; padding: 2px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+.lp-status.now { background: var(--good-bg); color: var(--good); }
+.lp-status.planned { background: var(--fill); color: var(--muted); }
+
+.lp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px 64px; align-items: start; }
+.lp-split h2 { margin-bottom: 12px; }
+.lp-note { max-width: 34ch; }
+.lp-privacy { display: grid; gap: 14px; }
+.lp-privacy li { position: relative; padding-left: 26px; line-height: 1.5; }
+.lp-privacy li::before { content: ""; position: absolute; left: 2px; top: 0.5em; width: 10px; height: 10px; border-radius: 3px; background: var(--stage-deep); }
+
+.lp-steps { display: grid; gap: 22px; counter-reset: step; }
+.lp-steps li { counter-increment: step; display: grid; grid-template-columns: 2rem minmax(0, 1fr); column-gap: 12px; }
+.lp-steps li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--fill); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lp-steps p { color: var(--text); }
+.lp-steps pre { margin: 8px 0 0; padding: 12px 16px; overflow-x: auto; background: var(--fill); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.lp-steps code { font-size: 0.88rem; word-break: normal; white-space: pre; }
+
+.lp-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; padding: 32px 0 48px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
+.lp-foot p { margin: 0; }
+
+@media (max-width: 720px) {
+  .lp-bar nav > a:not(.lp-button) { display: none; }
+  .lp-hero { padding-top: 104px; }
+  .lp-actions { margin-bottom: 40px; }
+  .lp-split { grid-template-columns: minmax(0, 1fr); }
+  .lp-sources li { grid-template-columns: minmax(0, 1fr) auto; }
+  .lp-sources p { grid-column: 1 / -1; }
+  .lp-section { padding-top: 48px; }
+  /* The drawing scales down with the screen; larger SVG text keeps the labels readable. */
+  .da-label { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .da-draw { animation: none; }
+}
+
+/* Pages: a group name on the left, its pages with a small drawing each on the right. */
+.lp-groups { display: grid; }
+.lp-group { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px 48px; padding: 32px 0; border-top: 1px solid var(--border); }
+.lp-group:last-child { border-bottom: 1px solid var(--border); }
+.lp-group-head h3 { font-size: 1.25rem; }
+.lp-group-head p { max-width: 26ch; }
+.lp-pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 36px; }
+.lp-pages li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; align-items: start; }
+.lp-section h4 { margin: 0 0 4px; font-size: 1.05rem; font-weight: 620; }
+.lp-glyph { display: block; margin-top: 2px; color: var(--muted); }
+.lp-glyph .g-move { stroke: var(--move); }
+.lp-glyph .g-battery { stroke: var(--battery); }
+.lp-glyph .g-heart { stroke: var(--heart); }
+.lp-glyph .g-sleep { stroke: var(--stage-deep); }
+.lp-glyph .g-fill-move { fill: var(--move); }
+.lp-glyph .g-fill-battery { fill: var(--battery); }
+.lp-glyph .g-fill-muted { fill: currentColor; opacity: 0.25; }
+.lp-section .lp-extra { margin-top: 24px; }
+
+/* About me */
+.lp-about { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 32px; align-items: start; padding: 36px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.lp-monogram { display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%; color: #fff; font-size: 2.3rem; font-weight: 600; letter-spacing: -0.02em; background: conic-gradient(from 210deg, var(--stage-deep), var(--stage-rem), var(--move), var(--battery), var(--stage-deep)); box-shadow: inset 0 0 0 5px rgba(255, 255, 255, 0.25); }
+.lp-about h2 { margin-bottom: 4px; }
+.lp-section .lp-about-name { margin-bottom: 16px; color: var(--text); font-weight: 600; }
+.lp-about p + p { margin-top: 10px; }
+.lp-about p { max-width: 62ch; }
+.lp-about-links { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 20px; }
+
+@media (max-width: 880px) {
+  .lp-hero-grid { grid-template-columns: minmax(0, 1fr); }
+  .lp-readout { order: 2; }
+  .lp-group { grid-template-columns: minmax(0, 1fr); }
+  .lp-group-head p { max-width: none; }
+}
+@media (max-width: 600px) {
+  .lp-pages { grid-template-columns: minmax(0, 1fr); }
+  .lp-about { grid-template-columns: minmax(0, 1fr); padding: 24px; }
+  .lp-monogram { width: 80px; height: 80px; font-size: 1.7rem; }
+}
