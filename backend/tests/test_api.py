@@ -92,12 +92,15 @@ def test_sleep_night_detail(authed, db):
     db.commit()
 
     nights = authed.get("/api/sleep").json()
-    assert "stages" not in nights[-1] and nights[-1]["has_stages"] is True
+    assert "stages" not in nights[-1]
+    assert nights[-1]["has_stages"] is True
 
     night = authed.get(f"/api/sleep/night/{day}").json()
     # Stored in UTC; served in local time, one hour ahead here.
     local = datetime.combine(day, datetime.min.time())
     assert night["stages"][0] == {"start": local.isoformat(), "end": (local + timedelta(minutes=10)).isoformat(), "stage": "awake"}
-    assert night["usual"]["nights"] == 9 and night["usual"]["duration_s"] == 7 * 3600
-    assert night["older"] == str(day - timedelta(days=1)) and night["newer"] is None
+    assert night["usual"]["nights"] == 9
+    assert night["usual"]["duration_s"] == 7 * 3600
+    assert night["older"] == str(day - timedelta(days=1))
+    assert night["newer"] is None
     assert authed.get(f"/api/sleep/night/{day - timedelta(days=30)}").status_code == 404

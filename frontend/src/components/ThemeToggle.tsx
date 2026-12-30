@@ -4,7 +4,7 @@ const ORDER: ThemePref[] = ["system", "light", "dark"];
 const NAMES: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
 
 /** Sun, moon, or a half-filled circle for "as the system". */
-function Icon({ pref }: { pref: ThemePref }) {
+function Icon({ pref }: Readonly<{ pref: ThemePref }>) {
   const common = { fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const };
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">

@@ -169,7 +169,7 @@ def _sleep_row(s: Sleep) -> dict:
 BASELINE_NIGHTS = 14
 
 
-@router.get("/sleep/night/{day}")
+@router.get("/sleep/night/{day}", responses={404: {"description": "No sleep recorded for this night"}})
 def sleep_night(day: date, db: Session = Depends(get_db)):
     """One night in detail: stage timeline, overnight heart rate, HRV, and the usual values of the nights before."""
     s = db.get(Sleep, day)

@@ -11,7 +11,7 @@ type Item = readonly [to: string, label: string];
  * The top bar. Wide screens show every page link in a row.
  * On a phone it shrinks to the current page and a menu button; the menu lists every page.
  */
-export function Nav({ items, me, onLogout }: { items: readonly Item[]; me: Me; onLogout: () => void }) {
+export function Nav({ items, me, onLogout }: Readonly<{ items: readonly Item[]; me: Me; onLogout: () => void }>) {
   const [open, setOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);

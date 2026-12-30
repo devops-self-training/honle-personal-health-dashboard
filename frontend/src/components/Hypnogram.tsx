@@ -32,8 +32,16 @@ const clock = (t: number) => fmt.clock(new Date(t).toISOString());
 /** Short hour label for the axis: "3 AM" or "03", as the locale writes hours. */
 const hourLabel = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric" });
 
+function describeMoment(at: number | null, span: StageSpan | null): string {
+  if (at == null) return "Point at the night, or focus it and use the arrow keys, to read one moment.";
+  if (!span) return `${clock(at)}: no stage recorded.`;
+  const what = span.stage === "awake" ? "awake" : `${NAMES[span.stage].toLowerCase()} sleep`;
+  const [a, b] = [ms(span.start), ms(span.end)];
+  return `${clock(at)}: ${what}, from ${clock(a)} to ${clock(b)} (${fmt.duration((b - a) / 1000)}).`;
+}
+
 /** The night's stages over time. Move a pointer across it, or focus it and use the arrow keys, to read one moment. */
-export function Hypnogram({ stages }: { stages: StageSpan[] }) {
+export function Hypnogram({ stages }: Readonly<{ stages: StageSpan[] }>) {
   const { ref, width } = useWidth();
   const sleep = chartColors(useDark()).sleep;
   const [at, setAt] = useState<number | null>(null);
@@ -49,7 +57,9 @@ export function Hypnogram({ stages }: { stages: StageSpan[] }) {
 
   // A tick per hour; every second or third one when hours get too close for their labels.
   const hourPx = (3_600_000 / (t1 - t0)) * plot;
-  const every = hourPx < 22 ? 3 : hourPx < 44 ? 2 : 1;
+  let every = 1;
+  if (hourPx < 22) every = 3;
+  else if (hourPx < 44) every = 2;
   const ticks: number[] = [];
   const first = new Date(t0);
   first.setMinutes(0, 0, 0);
@@ -59,12 +69,7 @@ export function Hypnogram({ stages }: { stages: StageSpan[] }) {
   }
 
   const span = at == null ? null : stages.find((s) => ms(s.start) <= at && at < ms(s.end)) ?? null;
-  const reading =
-    at == null
-      ? "Point at the night, or focus it and use the arrow keys, to read one moment."
-      : span
-        ? `${clock(at)}: ${NAMES[span.stage].toLowerCase()}${span.stage === "awake" ? "" : " sleep"}, from ${clock(ms(span.start))} to ${clock(ms(span.end))} (${fmt.duration((ms(span.end) - ms(span.start)) / 1000)}).`
-        : `${clock(at)}: no stage recorded.`;
+  const reading = describeMoment(at, span);
 
   function onPointer(e: PointerEvent<SVGSVGElement>) {
     const box = e.currentTarget.getBoundingClientRect();
@@ -91,8 +96,12 @@ export function Hypnogram({ stages }: { stages: StageSpan[] }) {
         ref={ref}
         className="hypnogram-plot"
         tabIndex={0}
-        role="group"
+        role="slider"
         aria-label={`Sleep stages from ${clock(t0)} to ${clock(t1)}. Use the left and right arrow keys to move through the night in 5-minute steps.`}
+        aria-valuemin={t0}
+        aria-valuemax={t1}
+        aria-valuenow={at ?? t0}
+        aria-valuetext={reading}
         onKeyDown={onKey}
         onBlur={() => setAt(null)}
       >
@@ -117,11 +126,11 @@ export function Hypnogram({ stages }: { stages: StageSpan[] }) {
             {stages.slice(1).map((s, i) => {
               const prev = stages[i];
               if (Math.abs(ms(s.start) - ms(prev.end)) > 60_000) return null;
-              return <line key={`c${i}`} className="hypnogram-step" x1={x(ms(s.start))} x2={x(ms(s.start))} y1={y(prev.stage)} y2={y(s.stage)} />;
+              return <line key={`c${s.start}`} className="hypnogram-step" x1={x(ms(s.start))} x2={x(ms(s.start))} y1={y(prev.stage)} y2={y(s.stage)} />;
             })}
-            {stages.map((s, i) => (
+            {stages.map((s) => (
               <rect
-                key={i}
+                key={s.start}
                 x={x(ms(s.start))}
                 y={y(s.stage) - BAR / 2}
                 width={Math.max(2, x(ms(s.end)) - x(ms(s.start)))}

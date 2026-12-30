@@ -43,7 +43,7 @@ const minutes = (s: number) => fmt.duration(s);
 const pct = (v: number | null) => (v == null ? "–" : `${Math.round(v * 100)}%`);
 
 /** "7h 28m" with the units set small, so the numbers carry the figure. */
-function BigDuration({ seconds }: { seconds: number | null }) {
+function BigDuration({ seconds }: Readonly<{ seconds: number | null }>) {
   if (seconds == null) return <span className="night-figure">–</span>;
   const total = Math.round(seconds / 60);
   const [h, m] = [Math.floor(total / 60), total % 60];
@@ -56,7 +56,7 @@ function BigDuration({ seconds }: { seconds: number | null }) {
   );
 }
 
-function Fact({ term, value, note }: { term: string; value: string; note?: string | null }) {
+function Fact({ term, value, note }: Readonly<{ term: string; value: string; note?: string | null }>) {
   return (
     <div>
       <dt>{term}</dt>
@@ -68,7 +68,7 @@ function Fact({ term, value, note }: { term: string; value: string; note?: strin
   );
 }
 
-function NightDetail({ day, onPick }: { day: string; onPick: (day: string | null) => void }) {
+function NightDetail({ day, onPick }: Readonly<{ day: string; onPick: (day: string | null) => void }>) {
   const { data, state, fresh } = useApi<SleepNight>(`/api/sleep/night/${day}`);
   const c = chartColors(useDark());
   if (!data || !fresh) return <State {...state} cards={2} />;
@@ -77,7 +77,7 @@ function NightDetail({ day, onPick }: { day: string; onPick: (day: string | null
   const f = nightFacts(data);
   const vsUsual = versusUsual(night.duration_s, usual.duration_s, minutes, 10 * 60);
   const asleep = night.duration_s ?? 0;
-  const lowest = hr.length ? hr.reduce((a, b) => (b.bpm < a.bpm ? b : a)) : null;
+  const lowest = hr.length ? hr.reduce((a, b) => (b.bpm < a.bpm ? b : a), hr[0]) : null;
 
   return (
     <>
@@ -130,7 +130,8 @@ function NightDetail({ day, onPick }: { day: string; onPick: (day: string | null
               const base = key === "awake" ? f.inBedS : asleep;
               const share = seconds != null && base ? seconds / base : null;
               const usualS = usual[field];
-              const usualShare = usualS != null && usual.duration_s ? usualS / (key === "awake" ? usual.duration_s + usualS : usual.duration_s) : null;
+              const usualBase = key === "awake" && usualS != null && usual.duration_s ? usual.duration_s + usualS : usual.duration_s;
+              const usualShare = usualS != null && usualBase ? usualS / usualBase : null;
               const t = TYPICAL[key];
               return (
                 <li key={key}>

@@ -13,7 +13,7 @@ type Props = {
 };
 
 /** ECharts wrapper that applies light/dark colours from the system theme. */
-export function Chart({ option, height = 260, label, onEvents }: Props) {
+export function Chart({ option, height = 260, label, onEvents }: Readonly<Props>) {
   const dark = useDark();
   const c = chartColors(dark);
   const base: EChartsOption = {
