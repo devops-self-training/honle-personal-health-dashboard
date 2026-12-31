@@ -23,8 +23,9 @@ type ReadingProps = {
 /** One measurement with its usual value, so the number means something on its own. */
 function Reading({ label, tile, to, format = fmt.int, unit, baseline }: Readonly<ReadingProps>) {
   const compared = baseline && compareToUsual(baseline.rows, baseline.key, tile.value, tile.date);
-  const good = compared?.side === (baseline?.better === "higher" ? "above" : "below");
-  const tone = !compared || compared.side === "near" ? "" : good ? " good" : " warn";
+  const goodSide = baseline?.better === "higher" ? "above" : "below";
+  let tone = "";
+  if (compared && compared.side !== "near") tone = compared.side === goodSide ? " good" : " warn";
   const note = asOf(tile.date);
   return (
     <li>
