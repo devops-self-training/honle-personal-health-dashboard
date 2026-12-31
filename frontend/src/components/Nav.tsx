@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, matchPath, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import type { Me } from "../lib/me";
-import { Avatar } from "./Avatar";
-import { NavLinks } from "./NavLinks";
-import { ThemeToggle } from "./ThemeToggle";
+import { AccountLinks } from "./AccountLinks";
+import { NavLinks, pageName } from "./NavLinks";
 
-type Item = readonly [to: string, label: string];
+/** Pages that are not in the menu but have a link next to it. */
+const OTHER_PAGES: Record<string, string> = { "/profile": "Profile", "/settings": "Settings" };
 
 /**
- * The top bar. Wide screens show every page link in a row.
- * On a phone it shrinks to the current page and a menu button; the menu lists every page.
+ * The page menu. Wide screens show it as a sidebar.
+ * On smaller ones it shrinks to a top bar with the current page and a menu button that opens the same list.
  */
-export function Nav({ items, me, onLogout }: Readonly<{ items: readonly Item[]; me: Me; onLogout: () => void }>) {
+export function Nav({ me, onLogout }: Readonly<{ me: Me; onLogout: () => void }>) {
   const [open, setOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
-  const current = items.find(([to]) => matchPath({ path: to, end: to === "/" }, pathname))?.[1] ?? (pathname === "/profile" ? "Profile" : "Menu");
+  const current = pageName(pathname) ?? OTHER_PAGES[pathname] ?? "Menu";
 
   // A link was followed: close the menu.
   useEffect(() => setOpen(false), [pathname]);
@@ -48,14 +48,13 @@ export function Nav({ items, me, onLogout }: Readonly<{ items: readonly Item[]; 
         <span>{current}</span>
         <span className="sr-only">, {open ? "close" : "open"} the page menu</span>
       </button>
-      <NavLinks id="nav-menu" items={items} />
-      <ThemeToggle />
-      <Link to="/profile" className="nav-profile" title={`Profile: ${me.email}`} aria-label="Profile">
-        <Avatar user={me} size={30} />
-      </Link>
-      <button className="link logout" onClick={onLogout} title={`Signed in as ${me.email}`}>
-        Sign out
-      </button>
+      <NavLinks id="nav-menu" />
+      <AccountLinks me={me} />
+      <div className="nav-foot">
+        <button className="link logout" onClick={onLogout} title={`Signed in as ${me.email}`}>
+          Sign out
+        </button>
+      </div>
     </nav>
   );
 }

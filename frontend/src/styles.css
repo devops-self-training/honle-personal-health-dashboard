@@ -145,32 +145,51 @@ button.link, button.link:hover:not(:disabled) { border: 0; background: none; box
 button.link.danger, button.link.danger:hover:not(:disabled) { color: var(--bad); }
 
 /* Layout */
-.shell { min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
 .nav {
-  position: sticky; top: 10px; z-index: 10;
-  display: flex; align-items: center; gap: 16px;
-  width: min(1208px, calc(100% - 32px));
-  margin: 10px auto 0;
-  padding: 8px 18px;
+  position: sticky; top: 12px; z-index: 10; align-self: start;
+  display: flex; flex-direction: column; gap: 12px;
+  height: calc(100vh - 24px); height: calc(100dvh - 24px);
+  margin: 12px 0 12px 12px;
+  padding: 12px;
   background: var(--nav-glass);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
   backdrop-filter: blur(22px) saturate(180%);
   border: 1px solid var(--border);
-  border-radius: 28px;
+  border-radius: var(--radius);
   box-shadow: inset 0 1px 0 var(--rim), inset 0 -1px 0 var(--rim-low), var(--shadow);
 }
-.nav-links { display: flex; gap: 4px; overflow-x: auto; flex: 1; scrollbar-width: none; }
-/* Fade the side that has more links to scroll to. */
-.nav-links { --fade-l: 0px; --fade-r: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
-.nav-links.more-left { --fade-l: 40px; }
-.nav-links.more-right { --fade-r: 40px; }
-.nav-links a { padding: 6px 12px; border-radius: 999px; color: var(--muted); white-space: nowrap; }
-.nav-links a.active { background: var(--control-hover); color: var(--text); font-weight: 600; box-shadow: inset 0 1px 0 var(--rim-low), 0 1px 4px rgba(0, 0, 0, 0.1); }
-/* The scroll box clips anything outside a link, so draw its focus ring inside. */
-.nav-links a:focus-visible { outline-offset: -2px; }
-.nav-links a:hover { text-decoration: none; color: var(--text); }
+.nav-links { flex: 1; min-height: 0; overflow-y: auto; }
+.nav-links ul { margin: 0; padding: 0; list-style: none; }
+.nav-section + .nav-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.nav-item, button.nav-item, button.nav-item:hover:not(:disabled) {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 44px; padding: 0 12px;
+  background: none; border: 0; border-radius: var(--radius-sm); box-shadow: none;
+  color: var(--text); text-align: left;
+}
+.nav-item svg { flex: none; color: var(--muted); }
+/* The topics carry the accent colour, so they read apart from the plain pages around them. */
+.topics .nav-item svg:not(.nav-chevron) { color: var(--accent); }
+.nav-item:hover, button.nav-item:hover:not(:disabled) { background: var(--fill); text-decoration: none; }
+button.nav-item:active:not(:disabled) { transform: none; }
+.nav-item.active, button.nav-item.active { background: var(--control-hover); font-weight: 600; }
+.nav-sub { min-height: 40px; padding-left: 46px; }
+.nav-chevron { margin-left: auto; transition: transform 0.15s ease; }
+.nav-item[aria-expanded="true"] .nav-chevron { transform: rotate(180deg); }
+/* The scroll box clips anything outside an item, so draw its focus ring inside. */
+.nav-item:focus-visible { outline-offset: -2px; }
+/* Theme, Settings and profile: top right of the page, in line with the page title. The copy in the menu is for the top bar. */
+.account { display: flex; align-items: center; gap: 8px; }
+.nav .account { display: none; }
+.content > .account { position: absolute; top: 20px; right: 16px; z-index: 1; }
+.content > .account + .page-head { align-items: center; min-height: 36px; padding-right: 140px; }
+.content > .account + :not(.page-head) { margin-top: 48px; }
+.account-settings { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: var(--control); color: var(--muted); }
+.account-settings:hover, .account-settings.active { color: var(--text); background: var(--control-hover); }
+.nav-foot { display: flex; align-items: center; padding: 12px 4px 0; border-top: 1px solid var(--border); }
 .logout { white-space: nowrap; }
-/* The menu button only shows on a phone; see the max-width: 640px block. */
+/* The menu button only shows without the sidebar; see the max-width: 960px block. */
 .nav-toggle { display: none; }
 .theme-toggle, .theme-toggle:hover:not(:disabled) { display: grid; place-items: center; flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; color: var(--muted); }
 .theme-toggle:hover:not(:disabled) { color: var(--text); background: var(--control-hover); }
@@ -183,7 +202,7 @@ button.link.danger, button.link.danger:hover:not(:disabled) { color: var(--bad);
 .profile-text h2 { font-size: 1.25rem; }
 .profile-text p { margin: 0; overflow-wrap: anywhere; }
 .plain-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.content { max-width: 1240px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
+.content { position: relative; width: 100%; max-width: 1240px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; }
@@ -198,28 +217,33 @@ button.link.danger, button.link.danger:hover:not(:disabled) { color: var(--bad);
 .tile-value { font-size: 1.4rem; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .tile-sub { color: var(--muted); font-size: 0.8rem; }
 
-/* Dashboard health card */
-.grid-2.fill-last > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.health-card { container-type: inline-size; }
-.health-card header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 18px; }
-.health-card h2 { font-size: 1.25rem; overflow-wrap: anywhere; }
-.vitals, .rings { list-style: none; margin: 0; padding: 0; }
-.vitals { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.vitals li { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
-.vitals span[aria-hidden] { display: inline-flex; }
-.rings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 12px; }
-.ring { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
-.ring-dial { position: relative; width: min(100%, 116px); aspect-ratio: 1; }
-.ring-dial svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
-.ring-dial circle { fill: none; stroke-width: 8; }
-.ring-track { stroke: var(--fill); }
-.ring-fill { stroke-linecap: round; }
-.ring-value { position: absolute; inset: 0; display: grid; place-content: center; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.ring-value b { font-size: clamp(0.8rem, 3.6cqi, 1.3rem); font-weight: 650; }
-.ring-value small { font-size: 0.72rem; font-weight: 600; }
-.ring-label { margin-top: 8px; color: var(--muted); font-size: clamp(0.75rem, 2.6cqi, 0.95rem); line-height: 1.25; }
-.ring-note { color: var(--muted); font-size: 0.72rem; }
+
+/* Dashboard */
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+.readings, .goal-rows { list-style: none; margin: 0; padding: 0; }
+.readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 12px; }
+.reading, .goal-row { margin: 0 -8px; padding: 8px; border-radius: var(--radius-sm); color: var(--text); }
+.reading:hover, .goal-row:hover { background: var(--fill); text-decoration: none; }
+.reading { display: flex; flex-direction: column; height: 100%; }
+.reading-label { color: var(--muted); font-size: 0.85rem; }
+.reading-value { margin: 2px 0; font-size: 1.75rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.reading-value small { font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+.reading-note { color: var(--muted); font-size: 0.8rem; }
+.reading-note.good { color: var(--good); font-weight: 600; }
+.reading-note.warn { color: var(--warn); font-weight: 600; }
+.goal-rows { display: flex; flex-direction: column; gap: 2px; }
+.goal-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; }
+.goal-row-label small { margin-left: 8px; color: var(--muted); }
+.goal-row-value { color: var(--muted); font-variant-numeric: tabular-nums; }
+.goal-row-value b { color: var(--text); }
+.goal-row-done { color: var(--good); font-weight: 600; }
+.goal-row-bar { grid-column: 1 / -1; height: 8px; background: var(--fill); border-radius: 999px; overflow: hidden; }
+.goal-row-bar span { display: block; height: 100%; border-radius: 999px; }
+.trends-head { align-items: center; margin-top: 12px; }
+.trends-head .section-title { margin: 0; }
+.trend-average { margin: 0 0 4px; color: var(--muted); }
+.trend-average b { margin-right: 2px; font-size: 1.25rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* Month calendar */
 .month-name { min-width: 9.5em; text-align: center; }
@@ -257,7 +281,7 @@ i.none { background: var(--fill); }
 .habit-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 14px 0 0; }
 .habit-key span { display: inline-flex; align-items: center; gap: 6px; }
 .habit-key i { width: 14px; height: 14px; }
-@media (max-width: 960px) {
+@media (max-width: 1200px) {
   .calendar-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -305,7 +329,7 @@ i.none { background: var(--fill); }
 .skip-link { position: fixed; top: 8px; left: 8px; z-index: 30; padding: 8px 16px; background: var(--popup); border-radius: 999px; box-shadow: var(--shadow); }
 .skip-link:not(:focus) { clip-path: inset(50%); }
 .content:focus { outline: none; }
-#main { scroll-margin-top: 90px; }
+#main { scroll-margin-top: 20px; }
 input[aria-invalid="true"] { border-color: var(--bad); }
 .status.done { color: var(--good); }
 .status.error { color: var(--bad); }
@@ -341,32 +365,43 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .login-card { width: min(360px, 100%); }
 .login-card, .login-form { display: flex; flex-direction: column; gap: 12px; }
 
-@media (max-width: 640px) {
-  /* A slim bar: the current page and a menu button. The menu drops down under it. */
-  .nav { top: 6px; gap: 6px; width: calc(100% - 16px); margin-top: 6px; padding: 3px 6px 3px 3px; border-radius: 24px; }
-  .nav-toggle, .nav-toggle:hover:not(:disabled) { display: inline-flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0 14px; border: 0; background: none; box-shadow: none; font-weight: 600; text-align: left; }
+/* No room for the sidebar: a slim bar with the current page and a menu button. The menu drops down under it. */
+@media (max-width: 960px) {
+  .shell { display: block; }
+  .nav { flex-direction: row; align-items: center; gap: 6px; top: 6px; width: calc(100% - 16px); height: auto; margin: 6px auto 0; padding: 3px 6px 3px 3px; border-radius: 24px; }
+  .nav-toggle, .nav-toggle:hover:not(:disabled) { display: inline-flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 0; background: none; box-shadow: none; font-weight: 600; text-align: left; }
   .nav-toggle > span:not(.sr-only) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nav-toggle:active:not(:disabled) { transform: none; }
   .nav-links { display: none; }
-  .nav .theme-toggle { width: 44px; height: 44px; border: 0; background: none; box-shadow: none; }
   .nav.open .nav-links {
-    display: flex; flex-direction: column; gap: 2px;
+    display: block;
     position: absolute; top: calc(100% + 8px); left: 0; right: 0;
-    max-height: calc(100dvh - 90px); overflow-y: auto;
+    max-height: calc(100dvh - 90px);
     padding: 8px;
     background: var(--popup);
     border: 1px solid var(--border);
     border-radius: 22px;
     box-shadow: var(--shadow);
-    -webkit-mask-image: none; mask-image: none;
     animation: drop 0.16s ease-out;
   }
-  .nav-links a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 14px; }
-  .night { padding: 18px 14px; }
-  /* Sign-out is on the profile page here, so the page links get the room. */
-  .nav .logout { display: none; }
+  .nav-sub { min-height: 44px; }
+  /* The open menu is solid, where the usual highlight would not show in the light theme. */
+  .nav-item.active, button.nav-item.active { background: var(--fill); }
+  .content > .account { display: none; }
+  .content > .account + .page-head { min-height: 0; padding-right: 0; }
+  .content > .account + :not(.page-head) { margin-top: 0; }
+  .nav .account { display: flex; gap: 0; }
+  .account-settings { width: 44px; height: 44px; border: 0; background: none; }
+  .nav .theme-toggle { width: 44px; height: 44px; border: 0; background: none; box-shadow: none; }
+  .nav-profile { padding: 5px; }
+  /* Sign-out is on the profile page here, so the bar stays short. */
+  .nav-foot { display: none; }
   .profile-signout { display: inline-flex; align-items: center; }
-  .nav-profile { padding: 7px; }
+  #main { scroll-margin-top: 90px; }
+}
+
+@media (max-width: 640px) {
+  .night { padding: 18px 14px; }
   /* About 44px for a finger. */
   button:not(.link), select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
   button.link { min-height: 44px; display: inline-flex; align-items: center; }
@@ -374,7 +409,7 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   details > summary { padding: 12px 0; }
   /* Below 16px, iOS Safari zooms the page in when a field gets focus. */
   input, select, textarea { font-size: 16px; }
-  .health-card { padding: 16px 12px; }
+  .readings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .habit { grid-template-columns: 1fr auto; gap: 6px 12px; }
   .habit .habit-days { grid-row: 2; grid-column: 1 / -1; gap: 2px; }
   .habit-axis .habit-days { grid-row: 1; }
@@ -387,8 +422,6 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   .day-activities { flex-direction: row; gap: 3px; }
   .day-activity > span, .day-stats { display: none; }
   .effect .table th, .effect .table td { padding: 8px 4px; }
-  .rings { gap: 16px 6px; }
-  .ring-value small { display: block; }
   .tile-value { font-size: 1.2rem; }
 
   /* Activities: one stacked block per row instead of a table wider than the screen. */

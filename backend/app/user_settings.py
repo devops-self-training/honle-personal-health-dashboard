@@ -11,7 +11,7 @@ DEFAULTS: dict[str, float] = {
     "max_hr": 190.0,
     "resting_hr": 55.0,
     "backfill_days": 730.0,
-    # Goals: what a full ring means on the dashboard health card.
+    # Goals: what a full bar means on the Goals card of the dashboard.
     "steps_goal": 10000.0,
     "week_intensity_goal_min": 150.0,
     "run_goal_km": 10.0,

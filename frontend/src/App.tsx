@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
+import { AccountLinks } from "./components/AccountLinks";
 import { State } from "./components/Card";
 import { Nav } from "./components/Nav";
 import { ApiError, api } from "./lib/api";
@@ -47,18 +48,6 @@ const Calendar = lazy(() => loadPage(() => import("./pages/Calendar")).then((m) 
 const Profile = lazy(() => loadPage(() => import("./pages/Profile")).then((m) => ({ default: m.Profile })));
 const Landing = lazy(() => loadPage(() => import("./pages/Landing")).then((m) => ({ default: m.Landing })));
 const Settings = lazy(() => loadPage(() => import("./pages/Settings")).then((m) => ({ default: m.Settings })));
-
-const NAV = [
-  ["/", "Dashboard"],
-  ["/activities", "Activities"],
-  ["/calendar", "Calendar"],
-  ["/training", "Training"],
-  ["/journal", "Journal"],
-  ["/health", "Health"],
-  ["/sleep", "Sleep"],
-  ["/body", "Body"],
-  ["/settings", "Settings"],
-] as const;
 
 export function App() {
   const [auth, setAuth] = useState<"checking" | "in" | "out" | "failed">("checking");
@@ -132,8 +121,9 @@ export function App() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <Nav items={NAV} me={me} onLogout={logout} />
+      <Nav me={me} onLogout={logout} />
       <main className="content" id="main" tabIndex={-1}>
+        <AccountLinks me={me} />
         <Suspense fallback={<State loading cards={4} />}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
