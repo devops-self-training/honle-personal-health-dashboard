@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import type { Me } from "../lib/me";
-import { Avatar } from "./Avatar";
+import { AccountLinks } from "./AccountLinks";
 import { NavLinks, pageName } from "./NavLinks";
-import { ThemeToggle } from "./ThemeToggle";
+
+/** Pages that are not in the menu but have a link next to it. */
+const OTHER_PAGES: Record<string, string> = { "/profile": "Profile", "/settings": "Settings" };
 
 /**
  * The page menu. Wide screens show it as a sidebar.
@@ -14,7 +16,7 @@ export function Nav({ me, onLogout }: Readonly<{ me: Me; onLogout: () => void }>
   const nav = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
-  const current = pageName(pathname) ?? (pathname === "/profile" ? "Profile" : "Menu");
+  const current = pageName(pathname) ?? OTHER_PAGES[pathname] ?? "Menu";
 
   // A link was followed: close the menu.
   useEffect(() => setOpen(false), [pathname]);
@@ -47,11 +49,8 @@ export function Nav({ me, onLogout }: Readonly<{ me: Me; onLogout: () => void }>
         <span className="sr-only">, {open ? "close" : "open"} the page menu</span>
       </button>
       <NavLinks id="nav-menu" />
+      <AccountLinks me={me} />
       <div className="nav-foot">
-        <ThemeToggle />
-        <Link to="/profile" className="nav-profile" title={`Profile: ${me.email}`} aria-label="Profile">
-          <Avatar user={me} size={30} />
-        </Link>
         <button className="link logout" onClick={onLogout} title={`Signed in as ${me.email}`}>
           Sign out
         </button>

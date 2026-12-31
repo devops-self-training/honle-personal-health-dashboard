@@ -17,7 +17,6 @@ const ICONS = {
   journal: icon(<path d="M6 3.5h13v17H6ZM9.5 3.5v17M12.5 8H16M12.5 11.5H16M4 8h2M4 12h2M4 16h2" {...stroke} />),
   heart: icon(<path d="M12 21C5 15.5 2 12 2 8.2 2 5.3 4.3 3 7.1 3 9 3 10.9 4 12 5.7 13.1 4 15 3 16.9 3 19.7 3 22 5.3 22 8.2 22 12 19 15.5 12 21Z" fill="currentColor" />),
   stopwatch: icon(<path d="M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15ZM12 6V3M9.5 3h5M12 13.5l3 2.5M18 6.5l1.5 1.5" {...stroke} />),
-  settings: icon(<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4ZM9 19.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" {...stroke} />),
 };
 
 const DAILY: Page[] = [
@@ -44,13 +43,12 @@ const GROUPS: Group[] = [
     ],
   },
 ];
-const APP: Page[] = [{ to: "/settings", label: "Settings", icon: ICONS.settings }];
 
 const isAt = (to: string, pathname: string) => !!matchPath({ path: to, end: to === "/" }, pathname);
 
 /** The menu name of the page at this address, for the phone's top bar. */
 export function pageName(pathname: string): string | undefined {
-  return [...DAILY, ...GROUPS.flatMap((g) => g.pages), ...APP].find((p) => isAt(p.to, pathname))?.label;
+  return [...DAILY, ...GROUPS.flatMap((g) => g.pages)].find((p) => isAt(p.to, pathname))?.label;
 }
 
 const KEY = "nav-closed";
@@ -79,7 +77,7 @@ function PageLinks({ pages }: Readonly<{ pages: Page[] }>) {
   );
 }
 
-/** Every page, grouped by topic. Groups start open; the ones the user closes stay closed on this device. */
+/** Every page but Settings and Profile (see AccountLinks), grouped by topic. Groups start open; the ones the user closes stay closed on this device. */
 export function NavLinks({ id }: Readonly<{ id: string }>) {
   const { pathname } = useLocation();
   const [closed, setClosed] = useState(readClosed);
@@ -124,7 +122,6 @@ export function NavLinks({ id }: Readonly<{ id: string }>) {
           );
         })}
       </ul>
-      <PageLinks pages={APP} />
     </div>
   );
 }

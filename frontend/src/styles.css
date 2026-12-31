@@ -179,8 +179,17 @@ button.nav-item:active:not(:disabled) { transform: none; }
 .nav-item[aria-expanded="true"] .nav-chevron { transform: rotate(180deg); }
 /* The scroll box clips anything outside an item, so draw its focus ring inside. */
 .nav-item:focus-visible { outline-offset: -2px; }
-.nav-foot { display: flex; align-items: center; gap: 12px; padding: 12px 4px 0; border-top: 1px solid var(--border); }
-.logout { margin-left: auto; white-space: nowrap; }
+/* Theme, Settings and profile: top right of the page, in line with the page title. The copy in the menu is for the top bar. */
+.account { display: flex; align-items: center; gap: 8px; }
+.nav .account { display: none; }
+.content { position: relative; }
+.content > .account { position: absolute; top: 20px; right: 16px; z-index: 1; }
+.content > .account + .page-head { align-items: center; min-height: 36px; padding-right: 140px; }
+.content > .account + :not(.page-head) { margin-top: 48px; }
+.account-settings { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: var(--control); color: var(--muted); }
+.account-settings:hover, .account-settings.active { color: var(--text); background: var(--control-hover); }
+.nav-foot { display: flex; align-items: center; padding: 12px 4px 0; border-top: 1px solid var(--border); }
+.logout { white-space: nowrap; }
 /* The menu button only shows without the sidebar; see the max-width: 960px block. */
 .nav-toggle { display: none; }
 .theme-toggle, .theme-toggle:hover:not(:disabled) { display: grid; place-items: center; flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; color: var(--muted); }
@@ -379,11 +388,15 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   .nav-sub { min-height: 44px; }
   /* The open menu is solid, where the usual highlight would not show in the light theme. */
   .nav-item.active, button.nav-item.active { background: var(--fill); }
-  .nav-foot { gap: 0; padding: 0; border: 0; }
+  .content > .account { display: none; }
+  .content > .account + .page-head { min-height: 0; padding-right: 0; }
+  .content > .account + :not(.page-head) { margin-top: 0; }
+  .nav .account { display: flex; gap: 0; }
+  .account-settings { width: 44px; height: 44px; border: 0; background: none; }
   .nav .theme-toggle { width: 44px; height: 44px; border: 0; background: none; box-shadow: none; }
-  .nav-profile { padding: 7px; }
+  .nav-profile { padding: 5px; }
   /* Sign-out is on the profile page here, so the bar stays short. */
-  .nav .logout { display: none; }
+  .nav-foot { display: none; }
   .profile-signout { display: inline-flex; align-items: center; }
   #main { scroll-margin-top: 90px; }
 }

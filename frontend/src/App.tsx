@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
+import { AccountLinks } from "./components/AccountLinks";
 import { State } from "./components/Card";
 import { Nav } from "./components/Nav";
 import { ApiError, api } from "./lib/api";
@@ -122,6 +123,7 @@ export function App() {
       </a>
       <Nav me={me} onLogout={logout} />
       <main className="content" id="main" tabIndex={-1}>
+        <AccountLinks me={me} />
         <Suspense fallback={<State loading cards={4} />}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
