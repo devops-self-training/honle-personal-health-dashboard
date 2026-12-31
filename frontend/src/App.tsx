@@ -48,18 +48,6 @@ const Profile = lazy(() => loadPage(() => import("./pages/Profile")).then((m) =>
 const Landing = lazy(() => loadPage(() => import("./pages/Landing")).then((m) => ({ default: m.Landing })));
 const Settings = lazy(() => loadPage(() => import("./pages/Settings")).then((m) => ({ default: m.Settings })));
 
-const NAV = [
-  ["/", "Dashboard"],
-  ["/activities", "Activities"],
-  ["/calendar", "Calendar"],
-  ["/training", "Training"],
-  ["/journal", "Journal"],
-  ["/health", "Health"],
-  ["/sleep", "Sleep"],
-  ["/body", "Body"],
-  ["/settings", "Settings"],
-] as const;
-
 export function App() {
   const [auth, setAuth] = useState<"checking" | "in" | "out" | "failed">("checking");
   const [me, setMe] = useState<Me | null>(null);
@@ -132,7 +120,7 @@ export function App() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <Nav items={NAV} me={me} onLogout={logout} />
+      <Nav me={me} onLogout={logout} />
       <main className="content" id="main" tabIndex={-1}>
         <Suspense fallback={<State loading cards={4} />}>
         <Routes>
