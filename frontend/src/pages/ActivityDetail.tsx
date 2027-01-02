@@ -2,7 +2,6 @@ import { Link, useLocation, useParams } from "react-router";
 import { Card, State } from "../components/Card";
 import { Chart, axisStyle, describe } from "../components/Chart";
 import { ActivityReviews } from "../components/ActivityReviews";
-import { CopyForClaude } from "../components/CopyForClaude";
 import { StatTile } from "../components/StatTile";
 import { PaceChart } from "../components/charts/PaceChart";
 import { RouteMap } from "../components/charts/RouteMap";
@@ -44,7 +43,6 @@ export function ActivityDetail() {
             {fmt.type(a.activity_type)} · {fmt.dateTime(a.start_local)} · {t("training.detail.source", { source: a.source.toUpperCase() })}
           </div>
         </div>
-        <CopyForClaude path={`/api/claude/activity/${a.id}`} />
       </div>
       <div className="tiles">
         <StatTile label={t("training.detail.distance")} value={fmt.km(a.distance_m)} />

@@ -54,7 +54,7 @@ Three sources write through the same upserts in `app/ingest/normalize.py`, which
 
 Activities are merged by UTC start time. New samples only replace existing ones when there are more of them, and that clears the cached `BestEffort` rows.
 
-`app/insights/` holds the calculations (sleep rules, training load, records, journal effects). `app/claude_data.py` builds compact views of the same data, shared by three consumers: the "Copy for Claude" prompts, the MCP tools in `app/mcp_server.py`, and the Cloudflare Workers AI reviews. Journal notes are deliberately left out of all of them; only tags are included.
+`app/insights/` holds the calculations (sleep rules, training load, records, journal effects). `app/claude_data.py` builds compact views of the same data, shared by two consumers: the MCP tools in `app/mcp_server.py` and the Cloudflare Workers AI reviews. Journal notes are deliberately left out of both; only tags are included.
 
 ### Conventions that are easy to break
 

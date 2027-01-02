@@ -104,11 +104,10 @@ The OAuth and API endpoint URLs are settings in `backend/app/config.py`. Check t
 
 An activity seen from both the API and a FIT file is merged by start time.
 
-## Review with Claude
+## Claude connector (MCP)
 
-Both options use your own claude.ai login. The app holds no Anthropic API key and adds no extra billing.
+It uses your own claude.ai login. The app holds no Anthropic API key and adds no extra billing.
 
-- **Review with Claude buttons** (Dashboard and each activity): copy your data plus a review prompt to the clipboard and open claude.ai in a new tab. Paste it there. Works on localhost.
 - **Claude connector**: claude.ai reads your data directly through a MCP endpoint that only opens your own data. Then you can ask, in any chat, "review my last run" or "how was my recovery this month?".
   1. The site must be on a public HTTPS domain; claude.ai cannot reach `localhost`.
   2. Create a URL in **Settings → Claude connector** and copy it. It is shown only once.
@@ -117,10 +116,10 @@ Both options use your own claude.ai login. The app holds no Anthropic API key an
 
   Tools: `list_activities`, `get_activity` (splits, HR zones, drift, readiness, comparison, saved reviews), `get_overview`, `get_daily_health`, `get_body_metrics`, and `save_activity_review`. The last one is the only tool that writes anything, and it only adds a review to an activity.
 
-**Saving reviews:** each activity page has a **Reviews** section. Paste Claude's answer there, or ask Claude in a connector chat to "save this review". Saved reviews are stored with the activity, and Claude sees the latest 3 the next time it reviews that activity.
+**Saving reviews:** each activity page has a **Reviews** section. Ask Claude in a connector chat to "save this review". Saved reviews are stored with the activity, and Claude sees the latest 3 the next time it reviews that activity.
   Access control is the secret URL. Anyone who has it can read your health data, so keep it private. To revoke it, turn the connector off or create a new URL in Settings.
 
-**Reviews with Cloudflare Workers AI (optional):** set `CF_ACCOUNT_ID` and `CF_API_TOKEN` in `.env` and restart the API. Create the token in the Cloudflare dashboard under My Profile > API Tokens with the "Workers AI" template, or as a custom token with Workers AI Read and Edit. Activity pages then get a **Review with Workers AI** button, which saves the answer as a review. The Health and Sleep pages get a review of the selected range. Each user must first turn on **Settings → AI reviews**; it is off for new users. The reviews use the same prompts as "Copy for Claude", and that data is sent to Cloudflare for inference. `CF_AI_MODEL` picks the model (default `@cf/zai-org/glm-4.7-flash`; see the [model catalog](https://developers.cloudflare.com/workers-ai/models/)).
+**Reviews with Cloudflare Workers AI (optional):** set `CF_ACCOUNT_ID` and `CF_API_TOKEN` in `.env` and restart the API. Create the token in the Cloudflare dashboard under My Profile > API Tokens with the "Workers AI" template, or as a custom token with Workers AI Read and Edit. Activity pages then get a **Review with Workers AI** button, which saves the answer as a review. The Health and Sleep pages get a review of the selected range. Each user must first turn on **Settings → AI reviews**; it is off for new users. Your data for that period is sent to Cloudflare for inference. `CF_AI_MODEL` picks the model (default `@cf/zai-org/glm-4.7-flash`; see the [model catalog](https://developers.cloudflare.com/workers-ai/models/)).
 
 ## Data notes
 

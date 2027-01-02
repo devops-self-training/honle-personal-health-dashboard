@@ -1,9 +1,8 @@
-"""Compact, JSON-safe views of the user's data for Claude.
+"""Compact, JSON-safe views of the user's data for AI models.
 
-Used two ways, both with the user's own claude.ai login (no API key):
-- "Copy for Claude": `activity_prompt` / `overview_prompt` build a Markdown
-  block the user pastes into claude.ai.
-- The MCP connector (app/mcp_server.py) exposes the same functions as tools.
+Used two ways:
+- The MCP connector (app/mcp_server.py) exposes these functions as tools, for the user's own claude.ai login.
+- Workers AI reviews (app/api/claude.py): `activity_prompt` / `overview_prompt` build the prompt.
 
 Values are rounded and long series are summarised, so the text stays small.
 """
@@ -282,7 +281,7 @@ def overview(db: Session, days: int = 30) -> dict:
     }
 
 
-# --- "Copy for Claude" prompts ---
+# --- Prompts for the Workers AI reviews ---
 
 ACTIVITY_INSTRUCTIONS = """You are an experienced endurance coach. Review this workout from my Garmin data.
 Cover: pacing (splits, fade or negative split), heart-rate zones and drift, effort versus my recent sessions of the same type, how my readiness that day (sleep, HRV, resting HR) may have affected it, and 2-3 concrete suggestions for the next sessions.

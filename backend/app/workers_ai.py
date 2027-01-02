@@ -1,6 +1,6 @@
 """Optional LLM reviews through Cloudflare Workers AI (REST API, OpenAI-compatible endpoint).
 
-Off unless CF_ACCOUNT_ID and CF_API_TOKEN are set. Uses the same prompts as "Copy for Claude".
+Off unless CF_ACCOUNT_ID and CF_API_TOKEN are set. The prompts are built in claude_data.py.
 The prompt (workout, sleep and health data) is sent to Cloudflare for inference.
 Called only from the backend, so the API token never reaches the browser.
 Docs: https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/

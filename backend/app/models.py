@@ -128,13 +128,13 @@ class Activity(UserOwned, Base):
 
 
 class ActivityReview(ActivityChild, Base):
-    """A written review of an activity (pasted from claude.ai or saved by Claude via the connector)."""
+    """A written review of an activity (from Workers AI or saved by Claude via the connector)."""
 
     __tablename__ = "activity_review"
     id: Mapped[int] = mapped_column(primary_key=True)
     activity_id: Mapped[int] = mapped_column(ForeignKey("activity.id", ondelete="CASCADE"), index=True)
     text: Mapped[str] = mapped_column(Text)
-    source: Mapped[str] = mapped_column(String(16), default="pasted")  # pasted | claude | ollama | workers_ai
+    source: Mapped[str] = mapped_column(String(16), default="pasted")  # claude | workers_ai; older rows: pasted | ollama
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 

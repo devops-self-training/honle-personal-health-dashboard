@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 import { Card, State } from "../components/Card";
 import { RangePicker } from "../components/RangePicker";
-import { CopyForClaude } from "../components/CopyForClaude";
 import { GoalsCard, RecoveryCard } from "../components/TodayCards";
 import { TrendLine } from "../components/charts/TrendLine";
 import type { Dashboard as D } from "../lib/types";
@@ -92,7 +91,6 @@ export function Dashboard() {
   useTitle(t("dashboard.nav.dashboard"));
   const { update, int } = useQuery();
   const days = int("days", 30, isRange(DASHBOARD_RANGES));
-  const reviewDays = Math.min(days, 365);
   const { data, state } = useApi<D>(`/api/dashboard?days=${Math.max(days, MIN_DAYS)}`);
   const noData = !!data && !data.trend.length && !data.recent.length && Object.values(data.tiles).every((tile) => !tile.value);
   const rows = data?.trend.filter((r) => r.day >= isoDaysAgo(days)) ?? [];
@@ -123,7 +121,6 @@ export function Dashboard() {
             <h2 className="section-title">{t("dashboard.trends")}</h2>
             <div className="controls">
               <RangePicker days={days} ranges={DASHBOARD_RANGES} onChange={(d) => update({ days: d })} />
-              <CopyForClaude path={`/api/claude/overview?days=${reviewDays}`} label={t("dashboard.claude.reviewDays", { days: reviewDays })} />
             </div>
           </div>
           <div className="grid-3">
