@@ -21,6 +21,7 @@ from typing import Any
 import httpx
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.crypto import decrypt, encrypt
 from app.db import open_session
 from app.garmin.oauth import get_account
@@ -481,8 +482,8 @@ def _error_detail(exc: Exception) -> str:
     return (str(exc) if isinstance(exc, PersonalApiError) else f"{type(exc).__name__}: {exc}")[:2000]
 
 
-def run_sync_job(job_id: int, user_id: int, days: int | None, lang: str = "en") -> None:
-    with use_lang(lang):
+def run_sync_job(job_id: int, user_id: int, days: int | None, lang: str = "en", tz_offset: int | None = None) -> None:
+    with use_lang(lang), clock.use_offset(tz_offset):
         _run_sync_job(job_id, user_id, days)
 
 
@@ -497,7 +498,7 @@ def _run_sync_job(job_id: int, user_id: int, days: int | None) -> None:
         if not key:
             raise PersonalApiError(tr("personal.no_key"))
         account = get_account(db)
-        end = date.today()
+        end = clock.today()
         start = _start_day(account.personal_last_sync, days, end)
 
         api = PersonalApi(key)

@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.models import DailySummary, Hrv, JournalEntry, Sleep
 
 TAGS = ("alcohol", "late_caffeine", "late_meal", "stress", "illness", "travel")
@@ -17,7 +18,7 @@ def effects(db: Session, days: int = 180, today: date | None = None) -> list[dic
 
     Only days with a journal entry count: a day without one says nothing about what happened.
     """
-    since = (today or date.today()) - timedelta(days=days)
+    since = (today or clock.today()) - timedelta(days=days)
     entries = db.query(JournalEntry).filter(JournalEntry.day >= since).all()
     sleep = {s.day: s for s in db.query(Sleep).filter(Sleep.day > since)}
     hrv = {h.day: h.last_night_avg for h in db.query(Hrv).filter(Hrv.day > since)}

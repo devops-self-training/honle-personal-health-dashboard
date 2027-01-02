@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import user_settings
+from app import clock, user_settings
 from app.api.common import activity_dict, date_range, row
 from app.auth import get_db, require_user
 from app.i18n import tr
@@ -35,7 +35,7 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
     week_ago = utc_now() - timedelta(days=7)
     week = db.query(func.coalesce(func.sum(Activity.distance_m), 0), func.count(Activity.id)).filter(Activity.start_time >= week_ago).one()
 
-    week_intensity = db.query(func.sum(DailySummary.intensity_minutes)).filter(DailySummary.day > date.today() - timedelta(days=7)).scalar()
+    week_intensity = db.query(func.sum(DailySummary.intensity_minutes)).filter(DailySummary.day > clock.today() - timedelta(days=7)).scalar()
     last_run = (
         db.query(Activity)
         .filter(Activity.activity_type.contains("run"), Activity.distance_m.isnot(None))
@@ -44,7 +44,7 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
     )
     prefs = user_settings.get_all(db)
 
-    start = date.today() - timedelta(days=days)
+    start = clock.today() - timedelta(days=days)
     trend: dict[date, dict] = {}
 
     def put(day, **values):
@@ -227,7 +227,7 @@ def sleep_night(day: date, db: Session = Depends(get_db)):
 
 @router.get("/sleep/insights")
 def sleep_recommendations(db: Session = Depends(get_db)):
-    since = date.today() - timedelta(days=60)
+    since = clock.today() - timedelta(days=60)
     sleeps = db.query(Sleep).filter(Sleep.day >= since).order_by(Sleep.day).all()
     daily = db.query(DailySummary).filter(DailySummary.day >= since).all()
     hrv = db.query(Hrv).filter(Hrv.day >= since).all()

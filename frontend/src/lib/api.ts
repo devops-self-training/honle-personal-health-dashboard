@@ -8,7 +8,8 @@ export class ApiError extends Error {
 
 export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
   // The server writes insight and error text in this language.
-  const headers: Record<string, string> = { "Accept-Language": lang() };
+  // The offset (minutes east of UTC) tells it which day is today here. Read each time: it changes with travel and daylight saving.
+  const headers: Record<string, string> = { "Accept-Language": lang(), "X-UTC-Offset": String(-new Date().getTimezoneOffset()) };
   if (init.body && !(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
   let res: Response;
   try {

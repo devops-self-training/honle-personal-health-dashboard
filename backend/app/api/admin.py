@@ -13,7 +13,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import user_settings, users
+from app import clock, user_settings, users
 from app.api.common import row
 from app.auth import get_db, get_system_db, require_user
 from app.config import get_settings
@@ -303,5 +303,5 @@ def personal_sync(body: SyncIn, background: BackgroundTasks, db: Session = Depen
     job = Job(kind="sync", detail=tr("job.sync_last_days", days=body.days) if body.days else tr("job.sync_since_last"))
     db.add(job)
     db.commit()
-    background.add_task(personal.run_sync_job, job.id, job.user_id, body.days, current_lang.get())
+    background.add_task(personal.run_sync_job, job.id, job.user_id, body.days, current_lang.get(), clock.current_offset.get())
     return row(job)

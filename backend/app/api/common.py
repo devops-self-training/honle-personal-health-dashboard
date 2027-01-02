@@ -3,6 +3,8 @@ from typing import Any
 
 from sqlalchemy import inspect
 
+from app import clock
+
 
 def row(obj: Any, **extra) -> dict:
     out = {c.key: getattr(obj, c.key) for c in inspect(obj).mapper.column_attrs if c.key != "user_id"}
@@ -11,7 +13,7 @@ def row(obj: Any, **extra) -> dict:
 
 
 def date_range(from_: date | None, to: date | None, default_days: int = 90) -> tuple[date, date]:
-    to = to or date.today()
+    to = to or clock.today()
     from_ = from_ or to - timedelta(days=default_days)
     return from_, to
 

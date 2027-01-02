@@ -7,14 +7,28 @@ export type MessageKey = keyof typeof en;
 const KEY = "lang";
 const DICTS: Record<Lang, Record<MessageKey, string>> = { en, vi };
 
+/** Both names are in use for the same zone; which one a browser reports depends on its version. */
+const VIETNAM = ["Asia/Ho_Chi_Minh", "Asia/Saigon"];
+
+/**
+ * The language for a first visit: Vietnamese in Vietnam, where many browsers are set to English,
+ * and elsewhere the first supported language in the browser's list. The place comes from the device's
+ * time zone, so nothing is looked up by IP address.
+ */
+function guessLang(): Lang {
+  if (VIETNAM.includes(Intl.DateTimeFormat().resolvedOptions().timeZone)) return "vi";
+  const codes = navigator.languages.map((l) => l.toLowerCase().split("-")[0]);
+  return codes.find((c): c is Lang => c === "en" || c === "vi") ?? "en";
+}
+
 function readLang(): Lang {
   try {
     const saved = localStorage.getItem(KEY);
     if (saved === "en" || saved === "vi") return saved;
   } catch {
-    /* storage blocked: fall back to the browser language */
+    /* storage blocked: guess again on every visit */
   }
-  return navigator.language.toLowerCase().startsWith("vi") ? "vi" : "en";
+  return guessLang();
 }
 
 let current: Lang = readLang();

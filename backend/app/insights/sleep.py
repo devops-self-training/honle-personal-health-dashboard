@@ -8,6 +8,7 @@ import statistics
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 
+from app import clock
 from app.i18n import tr
 from app.models import Activity, DailySummary, Hrv, Sleep
 
@@ -189,7 +190,7 @@ def late_workouts(sleeps: list[Sleep], activities: list[Activity], max_hr: float
 
 
 def build(sleeps, daily, hrv, activities, settings: dict, today: date | None = None) -> list[dict]:
-    today = today or (max((s.day for s in sleeps), default=date.today()))
+    today = today or (max((s.day for s in sleeps), default=clock.today()))
     target_h = settings["sleep_target_h"]
     items: list[Insight | None] = [
         sleep_debt(sleeps, target_h, today),

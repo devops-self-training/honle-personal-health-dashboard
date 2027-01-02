@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app import user_settings
+from app import clock, user_settings
 from app.i18n import current_lang, tr
 from app.ingest.normalize import utc_now
 from app.insights import sleep as sleep_insights
@@ -202,7 +202,7 @@ def _pct(part: float | None, whole: float | None) -> int | None:
 
 
 def daily_rows(db: Session, days: int = 30) -> list[dict]:
-    since = date.today() - timedelta(days=days - 1)
+    since = clock.today() - timedelta(days=days - 1)
     sleeps = {s.day: s for s in db.query(Sleep).filter(Sleep.day >= since)}
     hrvs = {h.day: h for h in db.query(Hrv).filter(Hrv.day >= since)}
     dailies = {d.day: d for d in db.query(DailySummary).filter(DailySummary.day >= since)}
@@ -235,7 +235,7 @@ def daily_rows(db: Session, days: int = 30) -> list[dict]:
 
 
 def body_metrics(db: Session, days: int = 365) -> dict:
-    since = date.today() - timedelta(days=days)
+    since = clock.today() - timedelta(days=days)
     weights = db.query(BodyComp).filter(BodyComp.measured_at >= datetime.combine(since, datetime.min.time())).order_by(BodyComp.measured_at).all()
     metrics = db.query(UserMetrics).filter(UserMetrics.day >= since).order_by(UserMetrics.day).all()
     return {
@@ -255,7 +255,7 @@ def overview(db: Session, days: int = 30) -> dict:
     half = len(rows) // 2
     first, second = rows[:half], rows[half:]
     keys = ["resting_hr", "hrv_ms", "sleep_h", "sleep_score", "stress_avg", "body_battery_high", "steps"]
-    since = date.today() - timedelta(days=60)
+    since = clock.today() - timedelta(days=60)
     insights = sleep_insights.build(
         db.query(Sleep).filter(Sleep.day >= since).order_by(Sleep.day).all(),
         db.query(DailySummary).filter(DailySummary.day >= since).all(),
@@ -425,7 +425,7 @@ def overview_prompt(db: Session, days: int = 30) -> str:
     lines = [
         OVERVIEW_INSTRUCTIONS,
         "",
-        f"## Period: last {days} days (to {date.today().isoformat()})",
+        f"## Period: last {days} days (to {clock.today().isoformat()})",
         "### Averages",
         _md_table([o["averages"]], list(o["averages"].keys())),
     ]
