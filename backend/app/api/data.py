@@ -10,7 +10,7 @@ from app import clock, user_settings
 from app.api.common import activity_dict, date_range, row
 from app.auth import get_db, require_user
 from app.i18n import tr
-from app.ingest.normalize import utc_now
+from app.ingest.normalize import local_day, utc_now
 from app.insights import sleep as sleep_insights
 from app.models import Activity, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
 
@@ -56,6 +56,15 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
         put(s.day, sleep_h=s.duration_s / 3600 if s.duration_s else None, sleep_score=s.score)
     for h in db.query(Hrv).filter(Hrv.day >= start):
         put(h.day, hrv=h.last_night_avg)
+    # A day early: the start time is UTC, and the day counted is the local one.
+    distance: dict[date, float] = {}
+    since = datetime.combine(start - timedelta(days=1), datetime.min.time())
+    for a in db.query(Activity).filter(Activity.start_time >= since, Activity.distance_m > 0):
+        day = local_day(a.start_time, a.tz_offset_s or 0)
+        if day >= start:
+            distance[day] = distance.get(day, 0) + a.distance_m / 1000
+    for day, km in distance.items():
+        put(day, distance_km=km)
 
     return {
         "tiles": {

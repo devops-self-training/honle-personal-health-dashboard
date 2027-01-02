@@ -104,3 +104,15 @@ def test_sleep_night_detail(authed, db):
     assert night["older"] == str(day - timedelta(days=1))
     assert night["newer"] is None
     assert authed.get(f"/api/sleep/night/{day - timedelta(days=30)}").status_code == 404
+
+
+def test_dashboard_trend_adds_up_distance_per_local_day(authed, db):
+    day = date.today() - timedelta(days=3)
+    noon = datetime.combine(day, datetime.min.time()) + timedelta(hours=12)
+    upsert_activity(db, noon, activity_type="running", distance_m=5000)
+    # 20:00 UTC the day before is 03:00 on this day in Vietnam.
+    upsert_activity(db, noon - timedelta(hours=16), activity_type="cycling", distance_m=2500, tz_offset_s=7 * 3600)
+    upsert_activity(db, noon + timedelta(days=1), activity_type="yoga", duration_s=600)
+    db.commit()
+    trend = authed.get("/api/dashboard").json()["trend"]
+    assert {r["day"]: r["distance_km"] for r in trend if "distance_km" in r} == {day.isoformat(): 7.5}

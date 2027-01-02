@@ -16,6 +16,11 @@ export function average(rows: TrendRow[], key: TrendKey): number | null {
   return v.length ? mean(v) : null;
 }
 
+export function total(rows: TrendRow[], key: TrendKey): number | null {
+  const v = readings(rows, key);
+  return v.length ? v.reduce((a, b) => a + b, 0) : null;
+}
+
 /** The average of the 28 days before `day`, and whether `value` is further from it than days normally vary (one standard deviation). */
 export function compareToUsual(rows: TrendRow[], key: TrendKey, value: number | null, day?: string | null): { usual: number; side: "above" | "below" | "near" } | null {
   if (value == null || !day) return null;
@@ -28,8 +33,8 @@ export function compareToUsual(rows: TrendRow[], key: TrendKey, value: number | 
   return { usual, side: value > usual ? "above" : "below" };
 }
 
-/** Averages per seven days, counted back from today so that the newest week is a full one. Each row carries the first day of its week. */
-export function weekly(rows: TrendRow[], keys: TrendKey[]): TrendRow[] {
+/** Averages (or totals) per seven days, counted back from today so that the newest week is a full one. Each row carries the first day of its week. */
+export function weekly(rows: TrendRow[], keys: TrendKey[], combine: typeof average = average): TrendRow[] {
   const today = isoDaysAgo(0);
   const weeks = new Map<number, TrendRow[]>();
   for (const r of rows) {
@@ -40,6 +45,6 @@ export function weekly(rows: TrendRow[], keys: TrendKey[]): TrendRow[] {
     .sort(([a], [b]) => b - a)
     .map(([week, days]) => ({
       day: shiftDay(today, -7 * week - 6),
-      ...Object.fromEntries(keys.map((k) => [k, average(days, k) ?? undefined])),
+      ...Object.fromEntries(keys.map((k) => [k, combine(days, k) ?? undefined])),
     }));
 }
