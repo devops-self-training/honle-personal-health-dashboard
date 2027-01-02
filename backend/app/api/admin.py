@@ -93,7 +93,7 @@ def _start_import(db: Session, background: BackgroundTasks, path: Path, name: st
     return row(job)
 
 
-@router.post("/api/import")
+@router.post("/api/import", responses={400: {"description": "Not a .fit or .zip file"}, 413: {"description": "File too large"}})
 def upload(file: UploadFile, background: BackgroundTasks, db: Session = Depends(get_db)):
     name = _checked_name(file.filename)
     # The suffix comes from the allowlist, not the client, so the path holds no user input.
@@ -126,7 +126,7 @@ def _delete_abandoned_uploads() -> None:
             path.unlink(missing_ok=True)
 
 
-@router.put("/api/import/{upload_id}")
+@router.put("/api/import/{upload_id}", responses={409: {"description": "An earlier part is missing"}, 413: {"description": "File too large"}})
 def upload_part(upload_id: uuid.UUID, part: UploadFile, offset: int = Query(ge=0), user: User = Depends(require_user)):
     """Write one part at `offset`. Sending a part again is safe: it overwrites the same bytes."""
     path = _partial_file(user, upload_id)
@@ -151,7 +151,7 @@ class FinishUploadIn(BaseModel):
     size: int
 
 
-@router.post("/api/import/{upload_id}/finish")
+@router.post("/api/import/{upload_id}/finish", responses={400: {"description": "Not a .fit or .zip file"}, 404: {"description": "Upload not found"}, 409: {"description": "Upload incomplete"}})
 def finish_upload(upload_id: uuid.UUID, body: FinishUploadIn, background: BackgroundTasks, user: User = Depends(require_user), db: Session = Depends(get_db)):
     name = _checked_name(body.name)
     path = _partial_file(user, upload_id)
@@ -223,7 +223,7 @@ def garmin_callback(code: str | None = None, state: str | None = None, error: st
     return RedirectResponse("/settings?garmin=connected")
 
 
-@router.post("/api/garmin/backfill")
+@router.post("/api/garmin/backfill", responses={400: {"description": "Garmin is not connected"}})
 def garmin_backfill(background: BackgroundTasks, db: Session = Depends(get_db)):
     if not oauth.get_account(db).connected:
         raise HTTPException(400, tr("admin.connect_first"))
@@ -271,7 +271,7 @@ def personal_status(db: Session = Depends(get_db)):
     return {"has_key": account.personal_token_enc is not None, "last_sync": account.personal_last_sync}
 
 
-@router.put("/api/personal/key")
+@router.put("/api/personal/key", responses={400: {"description": "Invalid key"}, 502: {"description": "Garmin could not be reached"}})
 def personal_save_key(body: KeyIn, db: Session = Depends(get_db)):
     api = personal.PersonalApi(body.api_key)
     try:
@@ -294,7 +294,7 @@ def personal_delete_key(db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.post("/api/personal/sync")
+@router.post("/api/personal/sync", responses={400: {"description": "No key saved"}, 409: {"description": "A sync is already running"}})
 def personal_sync(body: SyncIn, background: BackgroundTasks, db: Session = Depends(get_db)):
     if not personal.stored_key(db):
         raise HTTPException(400, tr("admin.save_key_first"))

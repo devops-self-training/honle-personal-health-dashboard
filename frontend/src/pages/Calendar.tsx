@@ -39,9 +39,10 @@ const sum = (items: Activity[], key: "distance_m" | "duration_s") => items.reduc
 
 function DayCell({ day, info, today, selected, onSelect }: { day: string; info: DayInfo; today: boolean; selected: boolean; onSelect: () => void }) {
   const { activities, daily, sleep } = info;
+  const count = activities.length;
   const label = [
     longDate(day),
-    activities.length ? t(activities.length === 1 ? "dashboard.cal.activities.one" : "dashboard.cal.activities.other", { n: activities.length }) : null,
+    count > 0 && t(count === 1 ? "dashboard.cal.activities.one" : "dashboard.cal.activities.other", { n: count }),
     daily?.steps != null ? t("dashboard.cal.steps", { n: fmt.int(daily.steps) }) : null,
     sleep?.score != null ? t("dashboard.cal.sleepScoreAria", { n: fmt.int(sleep.score) }) : null,
   ];

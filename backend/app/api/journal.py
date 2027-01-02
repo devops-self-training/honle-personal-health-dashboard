@@ -33,7 +33,7 @@ def effects(days: int = Query(180, ge=7, le=3650), db: Session = Depends(get_db)
     return journal.effects(db, days)
 
 
-@router.put("/{day}")
+@router.put("/{day}", responses={400: {"description": "The day is in the future"}})
 def save(day: date, body: EntryIn, db: Session = Depends(get_db)):
     # One day of slack: the browser can be a time zone ahead of the server.
     if day > clock.today() + timedelta(days=1):

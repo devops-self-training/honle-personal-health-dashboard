@@ -277,13 +277,16 @@ function ImportCard() {
     }
   }
 
+  let uploadLabel = t("settings.import.upload");
+  if (busy) uploadLabel = percent === null ? t("settings.import.uploading") : t("settings.import.uploadingPct", { pct: percent });
+
   return (
     <Card title={t("settings.import.title")}>
       <p className="muted small">{t("settings.import.intro")}</p>
       <div className="btn-row">
         <input ref={fileRef} type="file" aria-label={t("settings.import.filesAria")} accept=".fit,.zip" multiple />
         <button className="primary" disabled={busy} onClick={upload}>
-          {busy ? (percent === null ? t("settings.import.uploading") : t("settings.import.uploadingPct", { pct: percent })) : t("settings.import.upload")}
+          {uploadLabel}
         </button>
       </div>
       <Note message={msg} />

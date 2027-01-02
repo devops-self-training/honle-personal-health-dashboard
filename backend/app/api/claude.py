@@ -70,7 +70,7 @@ def ai_activity_review(activity_id: int, db: Session = Depends(get_db)):
 ReviewKind = Literal["health", "sleep"]
 
 
-@router.post("/overview/ai-review", dependencies=[Depends(require_ai_consent)])
+@router.post("/overview/ai-review", dependencies=[Depends(require_ai_consent)], responses={502: {"description": "The model gave no usable review"}})
 def ai_overview_review(days: int = Query(30, ge=7, le=365), kind: ReviewKind = "health", db: Session = Depends(get_db)):
     """Ask Workers AI to review health, sleep and training for the period, and save the answer.
 

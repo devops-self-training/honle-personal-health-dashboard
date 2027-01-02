@@ -11,13 +11,18 @@ type Habit = { name: string; goal: string; color: string; met: (d: DayInfo) => b
 /** Null means there is no data to judge the day by. */
 const atLeast = (value: number | null | undefined, goal: number) => (value == null ? null : value >= goal);
 
+/** A day without any data was probably not synced, so it is not counted as a missed workout. */
+function anyActivity(d: DayInfo): boolean | null {
+  if (d.activities.length) return true;
+  return d.daily || d.sleep ? false : null;
+}
+
 function habits(g: Goals): Habit[] {
   const intensity = g.week_intensity_goal_min / 7;
   return [
     { name: t("dashboard.metric.steps"), goal: t("dashboard.habit.orMore", { value: fmt.int(g.steps_goal) }), color: "var(--ring-steps)", met: (d) => atLeast(d.daily?.steps, g.steps_goal) },
     { name: t("dashboard.metric.sleep"), goal: t("dashboard.habit.orMore", { value: fmt.duration(g.sleep_target_h * 3600) }), color: "var(--ring-time)", met: (d) => atLeast(d.sleep?.duration_s, g.sleep_target_h * 3600) },
-    // A day without any data was probably not synced, so it is not counted as a missed workout.
-    { name: t("dashboard.metric.activity"), goal: t("dashboard.habit.anyRecorded"), color: "var(--ring-run)", met: (d) => (d.activities.length ? true : d.daily || d.sleep ? false : null) },
+    { name: t("dashboard.metric.activity"), goal: t("dashboard.habit.anyRecorded"), color: "var(--ring-run)", met: anyActivity },
     { name: t("dashboard.metric.intensity"), goal: t("dashboard.habit.minOrMore", { value: fmt.int(Math.ceil(intensity)) }), color: "var(--ring-intensity)", met: (d) => atLeast(d.daily?.intensity_minutes, intensity) },
   ];
 }
@@ -51,7 +56,8 @@ export function HabitChart({ days, goals, today }: { days: Map<string, DayInfo>;
           const met = results.filter((r) => r === "met").length;
           const judged = results.filter((r) => r !== "none").length;
           const streak = bestStreak(results);
-          const summary = judged ? t(judged === 1 ? "dashboard.habit.summary.one" : "dashboard.habit.summary.other", { met, judged }) : t("dashboard.habit.noData");
+          let summary = t("dashboard.habit.noData");
+          if (judged) summary = t(judged === 1 ? "dashboard.habit.summary.one" : "dashboard.habit.summary.other", { met, judged });
           return (
             <div className="habit" key={h.name}>
               <div>

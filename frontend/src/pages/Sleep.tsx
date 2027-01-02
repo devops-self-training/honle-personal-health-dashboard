@@ -228,6 +228,10 @@ export function Sleep() {
     }
   } };
 
+  const nights = data?.length ?? 0;
+  let heading = t("health.sleep.lastDays", { n: days });
+  if (days === 3650) heading = t(nights === 1 ? "health.sleep.lastNights.one" : "health.sleep.lastNights.other", { n: nights });
+
   return (
     <>
       <div className="page-head">
@@ -241,9 +245,7 @@ export function Sleep() {
       {data && data.length > 0 && (
         <>
           <h2 className="section-title">
-            {days === 3650
-              ? t(data.length === 1 ? "health.sleep.lastNights.one" : "health.sleep.lastNights.other", { n: data.length })
-              : t("health.sleep.lastDays", { n: days })}
+            {heading}
           </h2>
           <p className="muted small section-note">{t("health.sleep.pickHint")}</p>
           <div className="grid-2">

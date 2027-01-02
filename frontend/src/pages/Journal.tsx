@@ -70,7 +70,7 @@ function DayEditor({ day, entry, onSaved }: { day: string; entry: JournalEntry |
 
   return (
     <>
-      <div className="tags" role="group" aria-label={t("dashboard.journal.whatHappened")}>
+      <fieldset className="tags" aria-label={t("dashboard.journal.whatHappened")}>
         {TAGS.map(([tag, label]) => {
           const on = !!saved?.tags.includes(tag);
           return (
@@ -82,7 +82,7 @@ function DayEditor({ day, entry, onSaved }: { day: string; entry: JournalEntry |
         <button className={saved && !saved.tags.length ? "tag on" : "tag"} aria-pressed={!!saved && !saved.tags.length} onClick={() => put([], wanted.current?.note ?? "")}>
           {t("dashboard.journal.nothingSpecial")}
         </button>
-      </div>
+      </fieldset>
       <label className="journal-note">
         {t("dashboard.journal.note")} <span className="muted small">{t("dashboard.journal.noteHint")}</span>
         <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />

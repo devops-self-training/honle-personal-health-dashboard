@@ -15,7 +15,10 @@ function decimal(v: number, digits: number): string {
 export const fmt = {
   int: (v?: number | null) => (v == null ? "–" : Math.round(v).toLocaleString(locale())),
   num: (v?: number | null, digits = 1) => (v == null ? "–" : decimal(v, digits)),
-  km: (m?: number | null) => (m == null ? "–" : `${decimal(m / 1000, m >= 100000 ? 0 : 1)} km`),
+  km: (m?: number | null) => {
+    if (m == null) return "–";
+    return `${decimal(m / 1000, m >= 100000 ? 0 : 1)} km`;
+  },
   duration: (s?: number | null) => {
     if (s == null) return "–";
     // Round before splitting, so 59.8 minutes becomes 1h 00m and not 60m.
@@ -36,7 +39,11 @@ export const fmt = {
     const [h, m, sec] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, "0")];
     return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
   },
-  date: (d?: string | null) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString(locale(), { month: "short", day: "numeric", year: "numeric" }) : "–"),
+  date: (d?: string | null) => {
+    if (!d) return "–";
+    const time = d.length === 10 ? d + "T00:00:00" : d;
+    return new Date(time).toLocaleDateString(locale(), { month: "short", day: "numeric", year: "numeric" });
+  },
   dateTime: (d?: string | null) =>
     d ? new Date(d).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–",
   clock: (d?: string | null) => (d ? new Date(d).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : "–"),

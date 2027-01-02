@@ -116,7 +116,7 @@ def _forget_old_failures(now: float) -> None:
             del _failures[key]
 
 
-@router.post("/login")
+@router.post("/login", responses={401: {"description": "Wrong username or password"}, 403: {"description": "Password login is off or has no admin"}, 429: {"description": "Too many attempts"}})
 def login(body: Login, request: Request, response: Response):
     """The owner's password login."""
     if not get_settings().password_login_enabled:

@@ -114,14 +114,14 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
   const pad = (axisMax - axisMin) * 0.08 || 0.5;
 
   const seg = (
-    <div className="seg" role="group" aria-label={t("training.pace.view")}>
+    <fieldset className="seg" aria-label={t("training.pace.view")}>
       <button className={view === "chart" ? "on" : ""} aria-pressed={view === "chart"} onClick={() => setView("chart")}>
         {t("training.pace.chart")}
       </button>
       <button className={view === "splits" ? "on" : ""} aria-pressed={view === "splits"} onClick={() => setView("splits")} disabled={!splits.length}>
         {t("training.pace.splits")}
       </button>
-    </div>
+    </fieldset>
   );
 
   const elevationName = t("training.pace.elevation");

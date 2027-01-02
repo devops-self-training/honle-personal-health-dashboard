@@ -71,7 +71,7 @@ function MemoryProfile({ kind, version }: { kind: Kind; version: number }) {
 }
 
 /** Workers AI review of health, sleep and training for the selected range, with saved earlier reviews. */
-export function AiHealthReview({ days, kind = "health", title = t("dashboard.review.healthTitle") }: { days: number; kind?: Kind; title?: string }) {
+export function AiHealthReview({ days, kind = "health", title = t("dashboard.review.healthTitle") }: Readonly<{ days: number; kind?: Kind; title?: string }>) {
   const ai = useAi();
   const { data: reviews, error, reload } = useApi<Review[]>(`/api/claude/overview/reviews?kind=${kind}`);
   const [busy, setBusy] = useState(false);
@@ -116,6 +116,9 @@ export function AiHealthReview({ days, kind = "health", title = t("dashboard.rev
     </article>
   );
 
+  let runLabel = t(latest ? "dashboard.review.again" : "dashboard.review.run", { days: reviewDays });
+  if (busy) runLabel = t("dashboard.review.reviewing", { model: ai.model ?? "" });
+
   return (
     <Card title={title}>
       <State error={error} onRetry={reload} />
@@ -130,7 +133,7 @@ export function AiHealthReview({ days, kind = "health", title = t("dashboard.rev
       {ai.enabled && (
         <div className="btn-row">
           <button className="primary" disabled={busy} onClick={run}>
-            {busy ? t("dashboard.review.reviewing", { model: ai.model ?? "" }) : latest ? t("dashboard.review.again", { days: reviewDays }) : t("dashboard.review.run", { days: reviewDays })}
+            {runLabel}
           </button>
           {busy && <span className="muted small">{t("dashboard.review.slow")}</span>}
           {err && <span className="state error small" role="alert">{err}</span>}

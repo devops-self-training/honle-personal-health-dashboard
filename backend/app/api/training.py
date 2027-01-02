@@ -47,7 +47,7 @@ def list_goals(db: Session = Depends(get_db)):
     return training.goals(db)
 
 
-@router.post("/goals")
+@router.post("/goals", responses={400: {"description": "The deadline is in the past or more than ten years ahead"}})
 def add_goal(body: GoalIn, db: Session = Depends(get_db)):
     today = clock.today()
     if not today <= body.deadline <= today + timedelta(days=3650):

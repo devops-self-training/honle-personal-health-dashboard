@@ -37,7 +37,8 @@ export function moment(h: number) {
   const span = SLEEP.find(([, a, b]) => a <= h && h < b);
   const steps = STEPS[Math.min(23, Math.floor(h))];
   const count = steps.toLocaleString(locale());
-  let activity = steps ? t(steps === 1 ? "landing.day.stepsOne" : "landing.day.steps", { count }) : t("landing.day.still");
+  let activity = t("landing.day.still");
+  if (steps) activity = t(steps === 1 ? "landing.day.stepsOne" : "landing.day.steps", { count });
   if (running(h)) activity = t(steps === 1 ? "landing.day.runningOne" : "landing.day.running", { count });
   const hh = Math.floor(h) % 24;
   const mm = Math.floor((h % 1) * 60);

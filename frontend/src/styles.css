@@ -296,14 +296,14 @@ i.none { background: var(--fill); }
 .goal-form label, .journal-note { display: flex; flex-direction: column; gap: 4px; }
 .records { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 12px; }
 .records ol { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-left: 20px; }
-.tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 12px 0 16px; padding: 0; border: 0; }
 .tag { min-height: 44px; }
 .tag.on, .tag.on:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); border-color: transparent; }
 .effect + .effect { margin-top: 16px; }
 .journal-list li { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 12px; align-items: baseline; overflow-wrap: anywhere; }
 .journal-list button { text-align: left; }
 
-.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--fill); border: 1px solid var(--border); border-radius: 999px; }
+.seg { display: inline-flex; gap: 2px; min-width: 0; margin: 0; padding: 3px; background: var(--fill); border: 1px solid var(--border); border-radius: 999px; }
 .seg button { border: 0; padding: 4px 11px; white-space: nowrap; background: none; box-shadow: none; color: var(--muted); }
 .seg button.on, .seg button.on:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
 
