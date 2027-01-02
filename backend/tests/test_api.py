@@ -127,4 +127,5 @@ def test_dashboard_trend_has_intensity_and_vo2max(authed, db):
     db.commit()
     [row] = authed.get("/api/dashboard").json()["trend"]
     assert row["day"] == day.isoformat()
-    assert row["intensity_min"] == 25 and row["vo2max"] == 48.5
+    assert row["intensity_min"] == 25
+    assert row["vo2max"] == 48.5
