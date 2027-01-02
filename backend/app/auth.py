@@ -120,7 +120,7 @@ def _forget_old_failures(now: float) -> None:
 def login(body: Login, request: Request, response: Response):
     """The owner's password login."""
     if not get_settings().password_login_enabled:
-        raise HTTPException(status_code=403, detail=tr("auth.password_off"))
+        raise HTTPException(status_code=403, detail=tr("auth.form_off"))
     username = body.username[:64]
     source = (request.client.host if request.client else "?", username)
     everywhere = ("*", username)
@@ -134,7 +134,7 @@ def login(body: Login, request: Request, response: Response):
             _forget_old_failures(now)
         _failures[source].append(now)
         _failures[everywhere].append(now)
-        raise HTTPException(status_code=401, detail=tr("auth.wrong_password"))
+        raise HTTPException(status_code=401, detail=tr("auth.wrong_login"))
     _failures.pop(source, None)
     _failures.pop(everywhere, None)
     with system_session() as db:

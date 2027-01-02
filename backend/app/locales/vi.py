@@ -5,9 +5,9 @@ MESSAGES: dict[str, str] = {
     "auth.not_logged_in": "Bạn chưa đăng nhập",
     "auth.session_expired": "Phiên đăng nhập đã hết hạn, hãy đăng nhập lại",
     "auth.admin_only": "Chỉ quản trị viên mới được làm việc này",
-    "auth.password_off": "Đăng nhập bằng mật khẩu đang tắt",
+    "auth.form_off": "Đăng nhập bằng mật khẩu đang tắt",
     "auth.too_many_attempts": "Bạn đã thử quá nhiều lần, hãy thử lại sau",
-    "auth.wrong_password": "Sai tên đăng nhập hoặc mật khẩu",
+    "auth.wrong_login": "Sai tên đăng nhập hoặc mật khẩu",
     "auth.no_admin": "Chưa có tài khoản quản trị viên nào đang hoạt động",
     # Users and account (app/api/users.py, app/users.py)
     "users.already_invited": "Email này đã được mời rồi",

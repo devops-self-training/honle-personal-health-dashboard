@@ -15,7 +15,7 @@ class FixedDatetime(datetime):
         return datetime(2026, 3, 1, 20, 0, tzinfo=tz)
 
 
-@pytest.fixture()
+@pytest.fixture
 def evening_utc(monkeypatch):
     monkeypatch.setattr(clock, "datetime", FixedDatetime)
 

@@ -31,7 +31,7 @@ export function UsersCard() {
 
   const remove = (user: User) => {
     if (!window.confirm(t("settings.users.confirmDelete", { email: user.email }))) return;
-    run(() => api(`/api/users/${user.id}`, { method: "DELETE" }), t("settings.users.deleted", { email: user.email })).then(reload);
+    void run(() => api(`/api/users/${user.id}`, { method: "DELETE" }), t("settings.users.deleted", { email: user.email })).then(reload);
   };
 
   return (

@@ -6,7 +6,7 @@ import { RangePicker } from "../components/RangePicker";
 import { StatTile } from "../components/StatTile";
 import { TrendLine } from "../components/charts/TrendLine";
 import { api } from "../lib/api";
-import { t, type MessageKey } from "../lib/i18n";
+import { locale, t, type MessageKey } from "../lib/i18n";
 import { fmt, isoDaysAgo, parseTime } from "../lib/format";
 import { DASHBOARD_RANGES, isRange } from "../lib/ranges";
 import type { Goal, RecordRow, TrainingLoad } from "../lib/types";
@@ -65,7 +65,7 @@ function LoadCard({ days, onDays }: { days: number; onDays: (d: number) => void 
   );
 }
 
-const km = (m: number) => `${Number((m / 1000).toFixed(2))} km`;
+const km = (m: number) => `${(m / 1000).toLocaleString(locale(), { maximumFractionDigits: 2 })} km`;
 
 /** What is still missing for a goal, or null when it is reached or there is no run to compare. */
 function goalGap(goal: Goal): string | null {

@@ -8,7 +8,7 @@ const KEY = "lang";
 const DICTS: Record<Lang, Record<MessageKey, string>> = { en, vi };
 
 /** Both names are in use for the same zone; which one a browser reports depends on its version. */
-const VIETNAM = ["Asia/Ho_Chi_Minh", "Asia/Saigon"];
+const VIETNAM = new Set(["Asia/Ho_Chi_Minh", "Asia/Saigon"]);
 
 /**
  * The language for a first visit: Vietnamese in Vietnam, where many browsers are set to English,
@@ -16,7 +16,7 @@ const VIETNAM = ["Asia/Ho_Chi_Minh", "Asia/Saigon"];
  * time zone, so nothing is looked up by IP address.
  */
 function guessLang(): Lang {
-  if (VIETNAM.includes(Intl.DateTimeFormat().resolvedOptions().timeZone)) return "vi";
+  if (VIETNAM.has(Intl.DateTimeFormat().resolvedOptions().timeZone)) return "vi";
   const codes = navigator.languages.map((l) => l.toLowerCase().split("-")[0]);
   return codes.find((c): c is Lang => c === "en" || c === "vi") ?? "en";
 }

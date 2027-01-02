@@ -5,9 +5,9 @@ MESSAGES: dict[str, str] = {
     "auth.not_logged_in": "Not logged in",
     "auth.session_expired": "Session expired",
     "auth.admin_only": "Only an admin can do this",
-    "auth.password_off": "Password sign-in is turned off",
+    "auth.form_off": "Password sign-in is turned off",
     "auth.too_many_attempts": "Too many attempts, try again later",
-    "auth.wrong_password": "Wrong username or password",
+    "auth.wrong_login": "Wrong username or password",
     "auth.no_admin": "There is no active admin account",
     # Users and account (app/api/users.py, app/users.py)
     "users.already_invited": "This email is already invited",

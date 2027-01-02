@@ -110,7 +110,7 @@ export function GoalsCard({ tiles, goals }: Readonly<{ tiles: Dashboard["tiles"]
       <ul className="goal-rows">
         <GoalRow label={t("dashboard.metric.steps")} tile={tiles.steps} goal={goals.steps} format={fmt.int} color="var(--ring-steps)" to="/health" />
         <GoalRow label={t("dashboard.metric.sleep")} tile={tiles.sleep_s} goal={goals.sleep_h * 3600} format={fmt.duration} color="var(--ring-time)" to="/sleep" />
-        <GoalRow label={t("dashboard.goals.intensity7")} tile={tiles.week_intensity_min} goal={goals.week_intensity_min} format={fmt.int} unit="min" color="var(--ring-intensity)" to="/health" />
+        <GoalRow label={t("dashboard.goals.intensity7")} tile={tiles.week_intensity_min} goal={goals.week_intensity_min} format={fmt.int} unit={t("unit.min")} color="var(--ring-intensity)" to="/health" />
         <GoalRow label={t("dashboard.goals.distance7")} tile={tiles.week_distance_m} goal={goals.week_km * 1000} format={km} unit="km" color="var(--ring-week)" to="/activities" />
         <GoalRow label={t("dashboard.goals.lastRun")} tile={tiles.last_run_m} goal={goals.run_km * 1000} format={km} unit="km" color="var(--ring-run)" to="/training" />
       </ul>

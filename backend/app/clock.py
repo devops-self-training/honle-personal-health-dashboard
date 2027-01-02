@@ -29,7 +29,7 @@ def today() -> date:
 
 def parse_offset(header: str | None) -> int | None:
     """The offset in minutes, or None if the header is missing or makes no sense."""
-    if not header or not re.fullmatch(r"-?[0-9]{1,3}", header):
+    if not header or not re.fullmatch(r"-?\d{1,3}", header, re.ASCII):
         return None
     offset = int(header)
     return offset if MIN_OFFSET <= offset <= MAX_OFFSET else None

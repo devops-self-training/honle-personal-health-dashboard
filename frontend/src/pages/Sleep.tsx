@@ -5,7 +5,7 @@ import { Hypnogram } from "../components/Hypnogram";
 import { RangePicker } from "../components/RangePicker";
 import { TrendLine } from "../components/charts/TrendLine";
 import { fmt, isoDaysAgo } from "../lib/format";
-import { t, type MessageKey } from "../lib/i18n";
+import { locale, t, type MessageKey } from "../lib/i18n";
 import { STAGES, TYPICAL, nightFacts, nightName, stageColor, versusUsual } from "../lib/sleep";
 import { chartColors, useDark } from "../lib/theme";
 import type { Insight, SleepNight, SleepRow } from "../lib/types";
@@ -38,7 +38,7 @@ const labelFor = (key: string) => (LABELS.has(key) ? t(`health.sleep.label.${key
 
 function value(key: string, v: number | string) {
   if (typeof v === "number" && key.endsWith("_share")) return `${Math.round(v * 100)}%`;
-  return String(v);
+  return typeof v === "number" ? v.toLocaleString(locale(), { maximumFractionDigits: 2 }) : v;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,7 +54,7 @@ function BigDuration({ seconds }: Readonly<{ seconds: number | null }>) {
     <span className="night-figure" aria-label={t("health.sleep.durationAria", { h, m })}>
       {h}
       <small>h</small> {String(m).padStart(2, "0")}
-      <small>m</small>
+      <small>{t("unit.minuteShort")}</small>
     </span>
   );
 }

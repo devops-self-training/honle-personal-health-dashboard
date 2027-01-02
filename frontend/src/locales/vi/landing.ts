@@ -20,7 +20,7 @@ export const landing: Record<keyof typeof en, string> = {
   "landing.group.resting.text": "Bạn ngủ ra sao, và cơ thể thay đổi thế nào qua từng tháng.",
   "landing.page.dashboard.name": "Tổng quan",
   "landing.page.dashboard.text": "Xem nhanh hôm nay: số bước, giấc ngủ, căng thẳng, Body Battery, nhịp tim nghỉ, HRV và các hoạt động mới nhất.",
-  "landing.page.daily.name": "Sức khỏe hằng ngày",
+  "landing.page.daily.name": "Chỉ số hằng ngày",
   "landing.page.daily.text": "Số bước, calo, phút vận động mạnh, căng thẳng, Body Battery và nhịp tim nghỉ theo từng ngày.",
   "landing.page.calendar.name": "Lịch",
   "landing.page.calendar.text": "Cả tháng trên một trang: hoạt động, quãng đường, giấc ngủ, số bước và những thói quen bạn giữ được.",

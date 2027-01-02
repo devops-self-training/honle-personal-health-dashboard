@@ -105,7 +105,7 @@ function PersonalApiCard() {
       setKey("");
     }, t("settings.personal.saved"));
   const remove = () => {
-    if (window.confirm(t("settings.personal.confirmRemove"))) run(() => api("/api/personal/key", { method: "DELETE" }), t("settings.personal.removed"));
+    if (window.confirm(t("settings.personal.confirmRemove"))) void run(() => api("/api/personal/key", { method: "DELETE" }), t("settings.personal.removed"));
   };
   const sync = () =>
     run(
@@ -380,12 +380,12 @@ function ClaudeConnectorCard() {
 
   const create = () => {
     if (data?.enabled && !window.confirm(t("settings.claude.confirmNew"))) return;
-    run(async () => setUrl((await api<{ url: string }>("/api/claude/connector", { method: "POST" })).url), t("settings.claude.copyNow")).then(reload);
+    void run(async () => setUrl((await api<{ url: string }>("/api/claude/connector", { method: "POST" })).url), t("settings.claude.copyNow")).then(reload);
   };
   const remove = () => {
     if (!window.confirm(t("settings.claude.confirmOff"))) return;
     setUrl(null);
-    run(() => api("/api/claude/connector", { method: "DELETE" }), t("settings.claude.turnedOff")).then(reload);
+    void run(() => api("/api/claude/connector", { method: "DELETE" }), t("settings.claude.turnedOff")).then(reload);
   };
 
   return (

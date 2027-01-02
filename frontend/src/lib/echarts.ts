@@ -15,4 +15,15 @@ echarts.use([
   CanvasRenderer,
 ]);
 
+// English is built in, and ECharts takes what is missing here from it. Chart axes use these names.
+const months = Array.from({ length: 12 }, (_, i) => i + 1);
+echarts.registerLocale("VI", {
+  time: {
+    month: months.map((m) => `Tháng ${m}`),
+    monthAbbr: months.map((m) => `Thg ${m}`),
+    dayOfWeek: ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"],
+    dayOfWeekAbbr: ["CN", "T2", "T3", "T4", "T5", "T6", "T7"],
+  },
+} as Parameters<typeof echarts.registerLocale>[1]);
+
 export { echarts };

@@ -57,12 +57,14 @@ def test_error_detail_follows_accept_language(authed):
     assert authed.put(url, json=body, headers={"Accept-Language": "en-US"}).json()["detail"] == english
     assert authed.put(url, json=body, headers={"Accept-Language": "ja"}).json()["detail"] == english
     r = authed.get(f"/api/sleep/night/{date.today()}", headers={"Accept-Language": "vi"})
-    assert r.status_code == 404 and r.json()["detail"] == "Đêm này không có dữ liệu giấc ngủ"
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Đêm này không có dữ liệu giấc ngủ"
 
 
 def test_sign_in_error_in_vietnamese(client):
     r = client.post("/api/auth/login", json={"username": "admin", "password": "wrong"}, headers={"Accept-Language": "vi"})
-    assert r.status_code == 401 and r.json()["detail"] == "Sai tên đăng nhập hoặc mật khẩu"
+    assert r.status_code == 401
+    assert r.json()["detail"] == "Sai tên đăng nhập hoặc mật khẩu"
 
 
 def test_sleep_insights_in_vietnamese(authed, db):
@@ -75,8 +77,8 @@ def test_sleep_insights_in_vietnamese(authed, db):
 
     vi_debt = next(i for i in authed.get("/api/sleep/insights", headers={"Accept-Language": "vi"}).json() if i["id"] == "sleep_debt")
     assert vi_debt["level"] == "warn"
-    assert vi_debt["title"] == "Tuần này bạn ngủ thiếu 10.5 giờ"
-    assert vi_debt["detail"].startswith("Trung bình bạn ngủ 6.5 giờ mỗi đêm, trong khi mục tiêu là 8 giờ.")
+    assert vi_debt["title"] == "Tuần này bạn ngủ thiếu 10,5 giờ"
+    assert vi_debt["detail"].startswith("Trung bình bạn ngủ 6,5 giờ mỗi đêm, trong khi mục tiêu là 8 giờ.")
 
     en_debt = next(i for i in authed.get("/api/sleep/insights").json() if i["id"] == "sleep_debt")
     assert en_debt["title"] == "Sleep debt: 10.5 h this week"
@@ -89,7 +91,8 @@ def test_ai_review_format_follows_language():
     assert claude_data.ai_overview_format() == claude_data.AI_OVERVIEW_FORMAT
     assert claude_data.ai_language_note() == ""
     with use_lang("vi"):
-        assert "### Nhịp tim" in claude_data.ai_activity_format() and "Vietnamese" in claude_data.ai_activity_format()
+        assert "### Nhịp tim" in claude_data.ai_activity_format()
+        assert "Vietnamese" in claude_data.ai_activity_format()
         assert "### Giấc ngủ" in claude_data.ai_overview_format()
         assert "Vietnamese" in claude_data.ai_language_note()
 

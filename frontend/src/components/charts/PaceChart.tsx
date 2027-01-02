@@ -104,7 +104,7 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
   const moving = points.map((p) => p.speed).filter((v): v is number => v != null && v >= STOPPED_MPS);
   const avgSpeed = avgSpeedMps || (moving.length ? moving.reduce((a, b) => a + b, 0) / moving.length : null);
   const toValue = (mps: number) => (usePace ? 1000 / mps / 60 : mps * 3.6);
-  const fmtValue = (v: number) => (usePace ? `${paceLabel(v)} /km` : `${v.toFixed(1)} km/h`);
+  const fmtValue = (v: number) => (usePace ? `${paceLabel(v)} /km` : `${fmt.num(v)} km/h`);
 
   // Clip the slow tail so a stop or GPS glitch does not flatten the line.
   const sortedSpeeds = [...moving].sort((a, b) => a - b);
@@ -141,7 +141,7 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
               formatter: (params: unknown) => {
                 const list = params as { seriesName: string; value: [number, number | null] }[];
                 const km = list[0]?.value[0];
-                const lines = [`<b>${km?.toFixed(2)} km</b>`];
+                const lines = [`<b>${fmt.num(km, 2)} km</b>`];
                 for (const p of list) {
                   const v = p.value[1];
                   if (v == null) continue;
@@ -222,7 +222,7 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
           </div>
           {splits.map((s) => (
             <div key={s.km} className="split-row">
-              <span>{s.lengthKm < 0.95 ? s.lengthKm.toFixed(2) : s.km}</span>
+              <span>{s.lengthKm < 0.95 ? fmt.num(s.lengthKm, 2) : s.km}</span>
               <span className="num">{s.speed ? fmtValue(toValue(s.speed)) : "–"}</span>
               <span className="zone-bar">
                 <span style={{ width: `${fastestSplit ? (100 * s.speed) / fastestSplit : 0}%`, background: "var(--accent)" }} />

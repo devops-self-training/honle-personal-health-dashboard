@@ -32,6 +32,8 @@ function monthWeeks(year: number, month: number): (string | null)[][] {
   return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
 }
 
+/** Vietnamese month names start in lower case, but this one is a heading. */
+const monthName = (year: number, month: number) => new Date(year, month, 1).toLocaleDateString(locale(), { month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase());
 const longDate = (day: string) => new Date(day + "T00:00:00").toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric" });
 const sum = (items: Activity[], key: "distance_m" | "duration_s") => items.reduce((n, a) => n + (a[key] ?? 0), 0);
 
@@ -77,7 +79,7 @@ function DayDetails({ day, info, from }: { day: string; info: DayInfo; from: str
             [t("dashboard.metric.restingHr"), daily?.resting_hr != null ? `${fmt.int(daily.resting_hr)} bpm` : "–"],
             [t("dashboard.metric.stress"), fmt.int(daily?.stress_avg)],
             [t("dashboard.metric.bodyBattery"), fmt.int(daily?.body_battery_high)],
-            [t("dashboard.metric.intensity"), daily?.intensity_minutes != null ? `${fmt.int(daily.intensity_minutes)} min` : "–"],
+            [t("dashboard.metric.intensity"), daily?.intensity_minutes != null ? `${fmt.int(daily.intensity_minutes)} ${t("unit.min")}` : "–"],
           ].map(([name, value]) => (
             <div key={name}>
               <dt>{name}</dt>
@@ -169,7 +171,7 @@ export function Calendar() {
             ←
           </button>
           <strong className="month-name" aria-live="polite">
-            {new Date(y, m, 1).toLocaleDateString(locale(), { month: "long", year: "numeric" })}
+            {monthName(y, m)}
           </strong>
           <button onClick={() => go(1)} aria-label={t("dashboard.cal.nextMonth")} disabled={month === thisMonth}>
             →

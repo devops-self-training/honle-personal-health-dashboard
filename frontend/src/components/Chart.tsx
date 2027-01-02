@@ -2,7 +2,7 @@ import ReactECharts from "echarts-for-react/lib/core";
 import type { EChartsOption } from "echarts";
 import { echarts } from "../lib/echarts";
 import { chartColors, useDark } from "../lib/theme";
-import { locale, t } from "../lib/i18n";
+import { lang, locale, t } from "../lib/i18n";
 
 type Props = {
   option: (c: ReturnType<typeof chartColors>) => EChartsOption;
@@ -12,6 +12,16 @@ type Props = {
   /** ECharts events, for example `{ click: (p) => … }`. */
   onEvents?: Record<string, (params: unknown) => void>;
 };
+
+type Axis = { type?: string; axisLabel?: object };
+
+/** Value axes write numbers the way the chosen language does. An axis with its own formatter keeps it. */
+function localNumbers<T>(axis: T): T {
+  if (Array.isArray(axis)) return axis.map(localNumbers) as T;
+  const a = axis as Axis | undefined;
+  if (a?.type !== "value") return axis;
+  return { ...a, axisLabel: { formatter: (v: number) => v.toLocaleString(locale()), ...a.axisLabel } } as T;
+}
 
 /** ECharts wrapper that applies light/dark colours from the system theme. */
 export function Chart({ option, height = 260, label, onEvents }: Readonly<Props>) {
@@ -24,9 +34,11 @@ export function Chart({ option, height = 260, label, onEvents }: Readonly<Props>
     tooltip: { trigger: "axis", confine: true },
     grid: { left: 44, right: 16, top: 28, bottom: 28, containLabel: false },
   };
+  const own = option(c);
+  const merged: EChartsOption = { ...base, ...own, xAxis: localNumbers(own.xAxis), yAxis: localNumbers(own.yAxis) };
   return (
     <div role="img" aria-label={label}>
-      <ReactECharts echarts={echarts} notMerge option={{ ...base, ...option(c) }} style={{ height, width: "100%" }} onEvents={onEvents} />
+      <ReactECharts echarts={echarts} notMerge option={merged} opts={{ locale: lang() === "vi" ? "VI" : "EN" }} style={{ height, width: "100%" }} onEvents={onEvents} />
     </div>
   );
 }

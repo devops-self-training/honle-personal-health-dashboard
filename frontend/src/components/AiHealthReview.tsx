@@ -42,7 +42,7 @@ function MemoryProfile({ kind, version }: { kind: Kind; version: number }) {
 
   const save = () => send({ method: "PUT", body: JSON.stringify({ notes: notesValue, memory: memoryValue }) }, t("dashboard.review.saved"));
   const forget = () => {
-    if (window.confirm(t("dashboard.review.forgetConfirm"))) send({ method: "DELETE" }, t("dashboard.review.memoryCleared"));
+    if (window.confirm(t("dashboard.review.forgetConfirm"))) void send({ method: "DELETE" }, t("dashboard.review.memoryCleared"));
   };
 
   return (

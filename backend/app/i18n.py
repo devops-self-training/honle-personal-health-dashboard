@@ -7,6 +7,7 @@ after the request, so routes pass `current_lang.get()` to the task, which wraps 
 """
 
 import contextlib
+import string
 from collections.abc import Iterator
 from contextvars import ContextVar
 
@@ -20,10 +21,21 @@ CATALOGS: dict[str, dict[str, str]] = {"en": en.MESSAGES, "vi": vi.MESSAGES}
 current_lang: ContextVar[str] = ContextVar("current_lang", default=DEFAULT)
 
 
+class _ViFormatter(string.Formatter):
+    """Writes 6.5 as 6,5, as Vietnamese does."""
+
+    def format_field(self, value, format_spec: str) -> str:
+        text = super().format_field(value, format_spec)
+        return text.replace(".", ",") if isinstance(value, float) else text
+
+
+_FORMATTERS = {"vi": _ViFormatter()}
+
+
 def tr(key: str, /, **values) -> str:
     """The text for `key` in the current language, with `values` filled in."""
     text = CATALOGS.get(current_lang.get(), {}).get(key) or CATALOGS[DEFAULT].get(key) or key
-    return text.format(**values) if values else text
+    return _FORMATTERS.get(current_lang.get(), string.Formatter()).vformat(text, (), values) if values else text
 
 
 def parse_accept_language(header: str | None) -> str:

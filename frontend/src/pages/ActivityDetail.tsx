@@ -64,7 +64,7 @@ export function ActivityDetail() {
             <Chart
               label={t("training.detail.hrLabel", { avg: fmt.int(a.avg_hr), max: fmt.int(a.max_hr) })}
               option={(c) => ({
-                xAxis: { type: "value", name: "min", nameTextStyle: { color: c.muted }, ...axisStyle(c), splitLine: { show: false } },
+                xAxis: { type: "value", name: t("unit.min"), nameTextStyle: { color: c.muted }, ...axisStyle(c), splitLine: { show: false } },
                 yAxis: { type: "value", name: "bpm", scale: true, nameTextStyle: { color: c.muted }, ...axisStyle(c) },
                 series: [{ name: t("training.detail.hrSeries"), type: "line", showSymbol: false, color: c.series[1], data: a.samples.map((s) => [minutes(s.t), s.hr]) }],
               })}
@@ -76,7 +76,7 @@ export function ActivityDetail() {
             <Chart
               label={t("training.detail.elevLabel", { summary: describe(t("training.detail.metres"), a.samples.map((s) => s.alt)) })}
               option={(c) => ({
-                xAxis: { type: "value", name: "min", nameTextStyle: { color: c.muted }, ...axisStyle(c), splitLine: { show: false } },
+                xAxis: { type: "value", name: t("unit.min"), nameTextStyle: { color: c.muted }, ...axisStyle(c), splitLine: { show: false } },
                 yAxis: { type: "value", name: "m", scale: true, nameTextStyle: { color: c.muted }, ...axisStyle(c) },
                 series: [{ name: t("training.detail.elevation"), type: "line", showSymbol: false, areaStyle: { opacity: 0.15 }, data: a.samples.map((s) => [minutes(s.t), s.alt]) }],
               })}
