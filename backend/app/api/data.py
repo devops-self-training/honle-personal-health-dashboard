@@ -51,11 +51,13 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
         trend.setdefault(day, {"day": day}).update(values)
 
     for d in db.query(DailySummary).filter(DailySummary.day >= start):
-        put(d.day, steps=d.steps, resting_hr=d.resting_hr, stress_avg=d.stress_avg, body_battery_high=d.body_battery_high)
+        put(d.day, steps=d.steps, resting_hr=d.resting_hr, stress_avg=d.stress_avg, body_battery_high=d.body_battery_high, intensity_min=d.intensity_minutes)
     for s in db.query(Sleep).filter(Sleep.day >= start):
         put(s.day, sleep_h=s.duration_s / 3600 if s.duration_s else None, sleep_score=s.score)
     for h in db.query(Hrv).filter(Hrv.day >= start):
         put(h.day, hrv=h.last_night_avg)
+    for m in db.query(UserMetrics).filter(UserMetrics.day >= start, UserMetrics.vo2max.isnot(None)):
+        put(m.day, vo2max=m.vo2max)
     # A day early: the start time is UTC, and the day counted is the local one.
     distance: dict[date, float] = {}
     since = datetime.combine(start - timedelta(days=1), datetime.min.time())

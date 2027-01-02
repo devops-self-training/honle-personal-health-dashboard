@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 
-from app.ingest.normalize import upsert_activity, upsert_daily, upsert_sleep, utc_now
+from app.ingest.normalize import upsert_activity, upsert_daily, upsert_sleep, upsert_user_metrics, utc_now
 
 
 def seed(db):
@@ -116,3 +116,15 @@ def test_dashboard_trend_adds_up_distance_per_local_day(authed, db):
     db.commit()
     trend = authed.get("/api/dashboard").json()["trend"]
     assert {r["day"]: r["distance_km"] for r in trend if "distance_km" in r} == {day.isoformat(): 7.5}
+
+
+def test_dashboard_trend_has_intensity_and_vo2max(authed, db):
+    day = date.today() - timedelta(days=3)
+    upsert_daily(db, day, intensity_minutes=25)
+    upsert_user_metrics(db, day, vo2max=48.5)
+    # A day with only a fitness age has nothing to show here.
+    upsert_user_metrics(db, day - timedelta(days=1), fitness_age=30)
+    db.commit()
+    [row] = authed.get("/api/dashboard").json()["trend"]
+    assert row["day"] == day.isoformat()
+    assert row["intensity_min"] == 25 and row["vo2max"] == 48.5

@@ -21,7 +21,7 @@ export type Tile = { value: number | null; date?: string | null; count?: number 
 export type Dashboard = {
   tiles: Record<string, Tile>;
   goals: { steps: number; week_intensity_min: number; run_km: number; week_km: number; sleep_h: number };
-  trend: { day: string; steps?: number; resting_hr?: number; stress_avg?: number; body_battery_high?: number; sleep_h?: number; sleep_score?: number; hrv?: number; distance_km?: number }[];
+  trend: { day: string; steps?: number; resting_hr?: number; stress_avg?: number; body_battery_high?: number; sleep_h?: number; sleep_score?: number; hrv?: number; distance_km?: number; intensity_min?: number; vo2max?: number }[];
   recent: Activity[];
 };
 

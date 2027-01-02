@@ -7,7 +7,7 @@ import type { Dashboard as D } from "../lib/types";
 import { fmt, isoDaysAgo } from "../lib/format";
 import { locale, t, type MessageKey } from "../lib/i18n";
 import { DASHBOARD_RANGES, isRange } from "../lib/ranges";
-import { type TrendKey, type TrendRow, average, total, weekly } from "../lib/trends";
+import { type TrendKey, type TrendRow, average, latest, total, weekly } from "../lib/trends";
 import { useApi } from "../lib/useApi";
 import { useQuery } from "../lib/useQuery";
 import { useTitle } from "../lib/useTitle";
@@ -19,8 +19,21 @@ const MIN_DAYS = 30;
 const WEEKLY_FROM = 365;
 const RECENT = 3;
 
-/** `total` adds the days up: a daily average would leave out the days without an activity. */
-type Trend = { title: MessageKey; key: TrendKey; page: string; type?: "bar"; format: (v: number) => string; goal?: number; total?: boolean };
+/** The figure above a chart. A total suits distance, where a daily average would leave out the days without an activity. */
+const FIGURES = { average, total, latest };
+
+type Trend = {
+  title: MessageKey;
+  key: TrendKey;
+  page: string;
+  type?: "bar";
+  format: (v: number) => string;
+  goal?: number;
+  /** `latest` is for values that are not measured every day. */
+  figure?: keyof typeof FIGURES;
+  /** Still counting up today, so today would pull the average down. */
+  counting?: boolean;
+};
 
 const hours = (h: number) => fmt.duration(h * 3600);
 
@@ -30,10 +43,13 @@ function trends(goals: D["goals"]): Trend[] {
     { title: "dashboard.metric.sleepScore", key: "sleep_score", page: "/sleep", format: fmt.int },
     { title: "dashboard.metric.hrvLong", key: "hrv", page: "/body", format: (v) => `${fmt.int(v)} ms` },
     { title: "dashboard.metric.restingHrLong", key: "resting_hr", page: "/health", format: (v) => `${fmt.int(v)} bpm` },
-    { title: "dashboard.metric.steps", key: "steps", page: "/health", type: "bar", format: fmt.int, goal: goals.steps },
-    { title: "dashboard.metric.distance", key: "distance_km", page: "/activities", type: "bar", format: (v) => fmt.km(v * 1000), total: true },
+    { title: "dashboard.metric.steps", key: "steps", page: "/health", type: "bar", format: fmt.int, goal: goals.steps, counting: true },
+    { title: "dashboard.metric.distance", key: "distance_km", page: "/activities", type: "bar", format: (v) => fmt.km(v * 1000), figure: "total" },
+    // The goal is per week, so a day's share of it, as on the Calendar page.
+    { title: "dashboard.metric.intensityMinutes", key: "intensity_min", page: "/health", type: "bar", format: (v) => `${fmt.int(v)} ${t("unit.min")}`, goal: Math.ceil(goals.week_intensity_min / 7), counting: true },
     { title: "dashboard.metric.bodyBatteryHigh", key: "body_battery_high", page: "/health", format: fmt.int },
     { title: "dashboard.metric.stressAvg", key: "stress_avg", page: "/health", format: fmt.int },
+    { title: "dashboard.metric.vo2max", key: "vo2max", page: "/body", format: (v) => fmt.num(v), figure: "latest" },
   ];
 }
 
@@ -49,16 +65,24 @@ function Bold({ text, value }: Readonly<{ text: string; value: string }>) {
   );
 }
 
-function TrendCard({ trend, rows, days }: Readonly<{ trend: Trend; rows: TrendRow[]; days: number }>) {
-  const byWeek = days >= WEEKLY_FROM;
+function TrendChart({ trend, rows, days }: Readonly<{ trend: Trend; rows: TrendRow[]; days: number }>) {
   const title = t(trend.title);
-  const combine = trend.total ? total : average;
-  // Today's steps are still being counted, so they would pull the average down.
-  const figure = combine(trend.key === "steps" ? rows.filter((r) => r.day < isoDaysAgo(0)) : rows, trend.key);
-  let summary = t(trend.total ? "dashboard.trend.total" : "dashboard.trend.average");
-  if (trend.goal != null) summary = t("dashboard.trend.averageGoal", { goal: trend.format(trend.goal) });
-  // The oldest week is cut short by the range, which would make its total look low.
-  const weekRows = trend.total ? rows.filter((r) => r.day > isoDaysAgo(days - (days % 7))) : rows;
+  const series = { name: title, key: trend.key, type: trend.type };
+  const look = { x: "day" as const, height: 170, format: trend.format, goal: trend.goal, sparse: trend.figure === "latest" };
+  if (days < WEEKLY_FROM) return <TrendLine {...look} rows={rows} series={[series]} />;
+  if (trend.figure === "total") {
+    // The oldest week is cut short by the range, which would make its total look low.
+    const fullWeeks = rows.filter((r) => r.day > isoDaysAgo(days - (days % 7)));
+    return <TrendLine {...look} stepDays={7} rows={weekly(fullWeeks, [trend.key], total)} series={[{ ...series, name: t("dashboard.trend.weeklyTotal", { title }) }]} />;
+  }
+  return <TrendLine {...look} stepDays={7} rows={weekly(rows, [trend.key])} series={[{ ...series, name: t("dashboard.trend.weekly", { title }) }]} />;
+}
+
+function TrendCard({ trend, rows, days }: Readonly<{ trend: Trend; rows: TrendRow[]; days: number }>) {
+  const title = t(trend.title);
+  const kind = trend.figure ?? "average";
+  const figure = FIGURES[kind](trend.counting ? rows.filter((r) => r.day < isoDaysAgo(0)) : rows, trend.key);
+  const summary = trend.goal == null ? t(`dashboard.trend.${kind}`) : t("dashboard.trend.averageGoal", { goal: trend.format(trend.goal) });
   // The other pages have no two-year range; they offer all data instead.
   const range = days > 365 ? 3650 : days;
   return (
@@ -77,15 +101,7 @@ function TrendCard({ trend, rows, days }: Readonly<{ trend: Trend; rows: TrendRo
           <p className="trend-average">
             <Bold text={summary} value={trend.format(figure)} />
           </p>
-          <TrendLine
-            rows={byWeek ? weekly(weekRows, [trend.key], combine) : rows}
-            x="day"
-            height={170}
-            stepDays={byWeek ? 7 : 1}
-            format={trend.format}
-            goal={trend.goal}
-            series={[{ name: byWeek ? t(trend.total ? "dashboard.trend.weeklyTotal" : "dashboard.trend.weekly", { title }) : title, key: trend.key, type: trend.type }]}
-          />
+          <TrendChart trend={trend} rows={rows} days={days} />
         </>
       )}
     </Card>
