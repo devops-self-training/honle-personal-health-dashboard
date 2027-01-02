@@ -1,0 +1,26 @@
+import type { common as en } from "../en/common";
+
+export const common: Record<keyof typeof en, string> = {
+  "app.unavailable": "Tạm thời không mở được trang",
+  "app.tryAgain": "Thử lại",
+  "app.skipToContent": "Đến nội dung chính",
+  "api.unreachable": "Không kết nối được máy chủ. Bạn kiểm tra lại mạng nhé.",
+  "api.serverError": "Máy chủ đang gặp sự cố (lỗi {status}).",
+  "api.invalidValue": "Giá trị không hợp lệ",
+  "lang.label": "Ngôn ngữ",
+  "lang.switchTo": "English",
+  "theme.system": "Theo hệ thống",
+  "theme.light": "Sáng",
+  "theme.dark": "Tối",
+  "theme.label": "Giao diện: {name}",
+  "theme.aria": "Giao diện: {name}. Bấm để chuyển sang {next}.",
+  "nav.pages": "Các trang",
+  "nav.menu": "Menu",
+  "nav.close": ", đóng menu trang",
+  "nav.open": ", mở menu trang",
+  "nav.signOut": "Đăng xuất",
+  "nav.signedInAs": "Đang đăng nhập bằng {email}",
+  "nav.profile": "Hồ sơ",
+  "nav.settings": "Cài đặt",
+  "range.label": "Khoảng thời gian",
+};

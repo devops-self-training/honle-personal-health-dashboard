@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import avatars, users
 from app.auth import COOKIE, get_system_db, require_admin, require_user
 from app.db import system_session
+from app.i18n import tr
 from app.models import User, UserIdentity
 
 router = APIRouter(prefix="/api")
@@ -59,7 +60,7 @@ def invite(body: InviteIn, db: Session = Depends(get_system_db)):
     try:
         db.commit()
     except IntegrityError:
-        raise HTTPException(409, "This email is already invited") from None
+        raise HTTPException(409, tr("users.already_invited")) from None
     db.refresh(user)
     return _public(user)
 
@@ -81,7 +82,7 @@ def change_user(user_id: int, body: UserIn, db: Session = Depends(get_system_db)
 def delete_user(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_system_db)):
     """Delete the account and all its data."""
     if user_id == admin.id:
-        raise HTTPException(400, "Delete your own account from the Account section")
+        raise HTTPException(400, tr("users.delete_self"))
     db.delete(_find(db, user_id))
     db.commit()
     return {"ok": True}
@@ -138,7 +139,7 @@ class DeleteAccountIn(BaseModel):
 def delete_account(body: DeleteAccountIn, response: Response, me: User = Depends(require_user)):
     """Delete your own account and all its data. The email confirms that it is on purpose."""
     if users.normalize_email(body.email) != me.email:
-        raise HTTPException(400, "The email does not match your account")
+        raise HTTPException(400, tr("users.email_mismatch"))
     with system_session() as db:
         user = _find(db, me.id)
         _keep_an_admin(db, user)

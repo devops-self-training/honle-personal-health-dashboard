@@ -1,7 +1,8 @@
+import { t } from "../lib/i18n";
 import { useThemePref, type ThemePref } from "../lib/theme";
 
 const ORDER: ThemePref[] = ["system", "light", "dark"];
-const NAMES: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
+const name = (p: ThemePref) => t(`theme.${p}`);
 
 /** Sun, moon, or a half-filled circle for "as the system". */
 function Icon({ pref }: Readonly<{ pref: ThemePref }>) {
@@ -30,7 +31,7 @@ export function ThemeToggle() {
   const [pref, setPref] = useThemePref();
   const next = ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length];
   return (
-    <button className="theme-toggle" onClick={() => setPref(next)} aria-label={`Theme: ${NAMES[pref]}. Switch to ${NAMES[next].toLowerCase()}.`} title={`Theme: ${NAMES[pref]}`}>
+    <button className="theme-toggle" onClick={() => setPref(next)} aria-label={t("theme.aria", { name: name(pref), next: name(next).toLowerCase() })} title={t("theme.label", { name: name(pref) })}>
       <Icon pref={pref} />
     </button>
   );

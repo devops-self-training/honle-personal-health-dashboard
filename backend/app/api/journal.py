@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.common import date_range, row
 from app.auth import get_db, require_user
+from app.i18n import tr
 from app.insights import journal
 from app.models import JournalEntry
 
@@ -35,7 +36,7 @@ def effects(days: int = Query(180, ge=7, le=3650), db: Session = Depends(get_db)
 def save(day: date, body: EntryIn, db: Session = Depends(get_db)):
     # One day of slack: the browser can be a time zone ahead of the server.
     if day > date.today() + timedelta(days=1):
-        raise HTTPException(400, "The journal is for today and past days")
+        raise HTTPException(400, tr("journal.past_only"))
     entry = db.get(JournalEntry, day) or JournalEntry(day=day)
     entry.tags = [t for t in journal.TAGS if t in body.tags]
     entry.note = body.note.strip()

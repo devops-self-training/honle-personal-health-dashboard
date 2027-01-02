@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
+import { t } from "../lib/i18n";
 import type { Me } from "../lib/me";
 import { AccountLinks } from "./AccountLinks";
 import { NavLinks, pageName } from "./NavLinks";
 
 /** Pages that are not in the menu but have a link next to it. */
-const OTHER_PAGES: Record<string, string> = { "/profile": "Profile", "/settings": "Settings" };
+const OTHER_PAGES = { "/profile": "nav.profile", "/settings": "nav.settings" } as const;
 
 /**
  * The page menu. Wide screens show it as a sidebar.
@@ -16,7 +17,7 @@ export function Nav({ me, onLogout }: Readonly<{ me: Me; onLogout: () => void }>
   const nav = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
-  const current = pageName(pathname) ?? OTHER_PAGES[pathname] ?? "Menu";
+  const current = pageName(pathname) ?? (pathname in OTHER_PAGES ? t(OTHER_PAGES[pathname as keyof typeof OTHER_PAGES]) : t("nav.menu"));
 
   // A link was followed: close the menu.
   useEffect(() => setOpen(false), [pathname]);
@@ -40,19 +41,19 @@ export function Nav({ me, onLogout }: Readonly<{ me: Me; onLogout: () => void }>
   }, [open]);
 
   return (
-    <nav ref={nav} className={`nav${open ? " open" : ""}`} aria-label="Pages">
+    <nav ref={nav} className={`nav${open ? " open" : ""}`} aria-label={t("nav.pages")}>
       <button ref={toggle} className="nav-toggle" aria-expanded={open} aria-controls="nav-menu" onClick={() => setOpen((o) => !o)}>
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
           <path d={open ? "M4 4l10 10M14 4L4 14" : "M2 5h14M2 9h14M2 13h14"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
         </svg>
         <span>{current}</span>
-        <span className="sr-only">, {open ? "close" : "open"} the page menu</span>
+        <span className="sr-only">{open ? t("nav.close") : t("nav.open")}</span>
       </button>
       <NavLinks id="nav-menu" />
       <AccountLinks me={me} />
       <div className="nav-foot">
-        <button className="link logout" onClick={onLogout} title={`Signed in as ${me.email}`}>
-          Sign out
+        <button className="link logout" onClick={onLogout} title={t("nav.signedInAs", { email: me.email })}>
+          {t("nav.signOut")}
         </button>
       </div>
     </nav>

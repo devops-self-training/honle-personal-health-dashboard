@@ -22,6 +22,7 @@ from app.garmin import oauth, personal
 from app.garmin.backfill import BACKFILL_TYPES, run_backfill
 from app.garmin.mapping import HANDLERS
 from app.garmin.webhooks import ACCOUNT_EVENTS, process_payload
+from app.i18n import current_lang, tr, use_lang
 from app.ingest.fit import import_file
 from app.models import Job, RawPayload, User
 
@@ -47,7 +48,12 @@ def put_user_settings(values: dict[str, float], db: Session = Depends(get_db)):
         raise HTTPException(400, str(exc)) from None
 
 
-def _run_import(job_id: int, user_id: int, path: str) -> None:
+def _run_import(job_id: int, user_id: int, path: str, lang: str = "en") -> None:
+    with use_lang(lang):
+        _import(job_id, user_id, path)
+
+
+def _import(job_id: int, user_id: int, path: str) -> None:
     db = open_session(user_id)
     job = db.get(Job, job_id)
     try:
@@ -55,7 +61,7 @@ def _run_import(job_id: int, user_id: int, path: str) -> None:
         db.commit()
         stats = import_file(db, path)
         job.status = "done"
-        job.detail = f"{stats['activities']} activities, {stats['days']} days, {stats['sleeps']} sleeps"
+        job.detail = tr("job.import_done", activities=stats["activities"], days=stats["days"], sleeps=stats["sleeps"])
     except Exception as exc:
         db.rollback()
         job = db.get(Job, job_id)
@@ -69,7 +75,7 @@ def _run_import(job_id: int, user_id: int, path: str) -> None:
 def _checked_name(name: str | None) -> str:
     name = os.path.basename(name or "")
     if not name.lower().endswith(ALLOWED_UPLOADS):
-        raise HTTPException(400, "Upload a .fit file or a Garmin export .zip")
+        raise HTTPException(400, tr("admin.upload_type"))
     return name
 
 
@@ -83,7 +89,7 @@ def _start_import(db: Session, background: BackgroundTasks, path: Path, name: st
     job = Job(kind="import", detail=name)
     db.add(job)
     db.commit()
-    background.add_task(_run_import, job.id, job.user_id, str(path))
+    background.add_task(_run_import, job.id, job.user_id, str(path), current_lang.get())
     return row(job)
 
 
@@ -102,7 +108,7 @@ def upload(file: UploadFile, background: BackgroundTasks, db: Session = Depends(
         too_large = out.tell() > limit
     if too_large:
         dest.unlink()
-        raise HTTPException(413, "The file is too large")
+        raise HTTPException(413, tr("admin.too_large"))
     return _start_import(db, background, dest, name)
 
 
@@ -129,10 +135,10 @@ def upload_part(upload_id: uuid.UUID, part: UploadFile, offset: int = Query(ge=0
         path.touch()
     size = path.stat().st_size if path.exists() else 0
     if offset > size:
-        raise HTTPException(409, "A part is missing. Start the upload again.")
+        raise HTTPException(409, tr("admin.part_missing"))
     if offset + (part.size or 0) > get_settings().max_upload_bytes:
         path.unlink()
-        raise HTTPException(413, "The file is too large")
+        raise HTTPException(413, tr("admin.too_large"))
     with path.open("r+b") as out:
         out.seek(offset)
         shutil.copyfileobj(part.file, out)
@@ -150,9 +156,9 @@ def finish_upload(upload_id: uuid.UUID, body: FinishUploadIn, background: Backgr
     name = _checked_name(body.name)
     path = _partial_file(user, upload_id)
     if not path.exists():
-        raise HTTPException(404, "This upload does not exist. Start it again.")
+        raise HTTPException(404, tr("admin.upload_missing"))
     if path.stat().st_size != body.size:
-        raise HTTPException(409, "The upload is incomplete. Start it again.")
+        raise HTTPException(409, tr("admin.upload_incomplete"))
     dest = path.with_name(f"{uuid.uuid4().hex}{Path(name).suffix.lower()}")
     path.rename(dest)
     return _start_import(db, background, dest, name)
@@ -220,12 +226,12 @@ def garmin_callback(code: str | None = None, state: str | None = None, error: st
 @router.post("/api/garmin/backfill")
 def garmin_backfill(background: BackgroundTasks, db: Session = Depends(get_db)):
     if not oauth.get_account(db).connected:
-        raise HTTPException(400, "Connect Garmin first")
+        raise HTTPException(400, tr("admin.connect_first"))
     days = int(user_settings.get_all(db)["backfill_days"])
-    job = Job(kind="backfill", detail=f"{days} days")
+    job = Job(kind="backfill", detail=tr("job.backfill_days", days=days))
     db.add(job)
     db.commit()
-    background.add_task(run_backfill, job.id, job.user_id, days)
+    background.add_task(run_backfill, job.id, job.user_id, days, current_lang.get())
     return row(job)
 
 
@@ -273,7 +279,7 @@ def personal_save_key(body: KeyIn, db: Session = Depends(get_db)):
     except personal.PersonalApiError as exc:
         raise HTTPException(400, str(exc)) from None
     except Exception as exc:
-        raise HTTPException(502, f"Could not reach Garmin ({type(exc).__name__})") from None
+        raise HTTPException(502, tr("admin.garmin_unreachable", error=type(exc).__name__)) from None
     finally:
         api.close()
     personal.save_key(db, body.api_key)
@@ -291,11 +297,11 @@ def personal_delete_key(db: Session = Depends(get_db)):
 @router.post("/api/personal/sync")
 def personal_sync(body: SyncIn, background: BackgroundTasks, db: Session = Depends(get_db)):
     if not personal.stored_key(db):
-        raise HTTPException(400, "Save a Garmin Personal API key first")
+        raise HTTPException(400, tr("admin.save_key_first"))
     if db.query(Job).filter(Job.kind == "sync", Job.status.in_(["queued", "running"])).count():
-        raise HTTPException(409, "A sync is already running")
-    job = Job(kind="sync", detail=f"last {body.days} days" if body.days else "since last sync")
+        raise HTTPException(409, tr("admin.sync_running"))
+    job = Job(kind="sync", detail=tr("job.sync_last_days", days=body.days) if body.days else tr("job.sync_since_last"))
     db.add(job)
     db.commit()
-    background.add_task(personal.run_sync_job, job.id, job.user_id, body.days)
+    background.add_task(personal.run_sync_job, job.id, job.user_id, body.days, current_lang.get())
     return row(job)

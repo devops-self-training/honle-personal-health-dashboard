@@ -1,5 +1,7 @@
+import { locale } from "./i18n";
+
 export const fmt = {
-  int: (v?: number | null) => (v == null ? "–" : Math.round(v).toLocaleString()),
+  int: (v?: number | null) => (v == null ? "–" : Math.round(v).toLocaleString(locale())),
   num: (v?: number | null, digits = 1) => (v == null ? "–" : v.toFixed(digits)),
   km: (m?: number | null) => (m == null ? "–" : `${(m / 1000).toFixed(m >= 100000 ? 0 : 1)} km`),
   duration: (s?: number | null) => {
@@ -22,10 +24,10 @@ export const fmt = {
     const [h, m, sec] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, "0")];
     return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
   },
-  date: (d?: string | null) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–"),
+  date: (d?: string | null) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString(locale(), { month: "short", day: "numeric", year: "numeric" }) : "–"),
   dateTime: (d?: string | null) =>
-    d ? new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–",
-  clock: (d?: string | null) => (d ? new Date(d).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "–"),
+    d ? new Date(d).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–",
+  clock: (d?: string | null) => (d ? new Date(d).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : "–"),
   type: (t?: string | null) => (t ? t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "–"),
 };
 

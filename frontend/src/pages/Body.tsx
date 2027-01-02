@@ -3,6 +3,7 @@ import { RangePicker } from "../components/RangePicker";
 import { StatTile } from "../components/StatTile";
 import { TrendLine } from "../components/charts/TrendLine";
 import { fmt, isoDaysAgo } from "../lib/format";
+import { t } from "../lib/i18n";
 import { isRange } from "../lib/ranges";
 import { useApi } from "../lib/useApi";
 import { useQuery } from "../lib/useQuery";
@@ -20,7 +21,7 @@ function last<T>(rows: T[], key: keyof T) {
 }
 
 export function Body() {
-  useTitle("Body and HRV");
+  useTitle(t("health.body.title"));
   const { update, int } = useQuery();
   const days = int("days", 365, isRange());
   const { data, state } = useApi<BodyData>(`/api/body?from=${isoDaysAgo(days)}`);
@@ -28,18 +29,18 @@ export function Body() {
   return (
     <>
       <div className="page-head">
-        <h1>Body and HRV</h1>
+        <h1>{t("health.body.title")}</h1>
         <RangePicker days={days} onChange={(d) => update({ days: d })} />
       </div>
       <State {...state} cards={3} empty={!!empty} />
       {data && !empty && (
         <>
           <div className="tiles">
-            <StatTile label="Weight" value={last(data.body_comp, "weight_kg") != null ? `${fmt.num(last(data.body_comp, "weight_kg"))} kg` : "–"} />
-            <StatTile label="Body fat" value={last(data.body_comp, "body_fat_pct") != null ? `${fmt.num(last(data.body_comp, "body_fat_pct"))}%` : "–"} />
-            <StatTile label="HRV (last night)" value={`${fmt.int(last(data.hrv, "last_night_avg"))} ms`} />
+            <StatTile label={t("health.body.weight")} value={last(data.body_comp, "weight_kg") != null ? `${fmt.num(last(data.body_comp, "weight_kg"))} kg` : "–"} />
+            <StatTile label={t("health.body.bodyFat")} value={last(data.body_comp, "body_fat_pct") != null ? `${fmt.num(last(data.body_comp, "body_fat_pct"))}%` : "–"} />
+            <StatTile label={t("health.body.hrvLastNight")} value={`${fmt.int(last(data.hrv, "last_night_avg"))} ms`} />
             <StatTile label="VO₂ max" value={fmt.num(last(data.metrics, "vo2max"))} />
-            <StatTile label="Fitness age" value={fmt.int(last(data.metrics, "fitness_age"))} />
+            <StatTile label={t("health.body.fitnessAge")} value={fmt.int(last(data.metrics, "fitness_age"))} />
           </div>
           <div className="grid-2">
             {data.hrv.length > 0 && (
@@ -48,22 +49,22 @@ export function Body() {
                   rows={data.hrv}
                   x="day"
                   series={[
-                    { name: "Nightly avg", key: "last_night_avg" },
-                    { name: "5-min high", key: "last_night_5min_high" },
+                    { name: t("health.body.nightlyAvg"), key: "last_night_avg" },
+                    { name: t("health.body.fiveMinHigh"), key: "last_night_5min_high" },
                   ]}
                 />
               </Card>
             )}
             {data.body_comp.length > 0 && (
-              <Card title="Weight and body fat">
+              <Card title={t("health.body.weightAndFat")}>
                 <TrendLine
                   sparse
                   rows={data.body_comp}
                   x="measured_at"
                   yNames={["kg", "%"]}
                   series={[
-                    { name: "Weight", key: "weight_kg" },
-                    { name: "Body fat", key: "body_fat_pct", yAxis: 1 },
+                    { name: t("health.body.weight"), key: "weight_kg" },
+                    { name: t("health.body.bodyFat"), key: "body_fat_pct", yAxis: 1 },
                   ]}
                 />
               </Card>

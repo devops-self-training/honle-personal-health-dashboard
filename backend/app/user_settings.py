@@ -4,6 +4,7 @@ import math
 
 from sqlalchemy.orm import Session
 
+from app.i18n import tr
 from app.models import Setting
 
 DEFAULTS: dict[str, float] = {
@@ -33,7 +34,7 @@ def update(db: Session, values: dict[str, float]) -> dict[str, float]:
             raise KeyError(key)
         # NaN would also break every JSON response that includes the settings.
         if not math.isfinite(value) or value <= 0:
-            raise ValueError(f"{key} must be a number above 0")
+            raise ValueError(tr("settings.must_be_positive", key=key))
     for key, value in values.items():
         row = db.get(Setting, key)
         if row is None:

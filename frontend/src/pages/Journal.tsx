@@ -3,27 +3,30 @@ import { Card, State } from "../components/Card";
 import { Note, type Message } from "../components/Note";
 import { api } from "../lib/api";
 import { fmt, isoDaysAgo, shiftDay } from "../lib/format";
+import { t, type MessageKey } from "../lib/i18n";
 import type { JournalEntry, TagEffect } from "../lib/types";
 import { useApi } from "../lib/useApi";
 import { useQuery } from "../lib/useQuery";
 import { useTitle } from "../lib/useTitle";
 
-const TAGS: [string, string][] = [
-  ["alcohol", "Alcohol"],
-  ["late_caffeine", "Late caffeine"],
-  ["late_meal", "Late meal"],
-  ["stress", "Stress"],
-  ["illness", "Illness"],
-  ["travel", "Travel"],
+const TAGS: [string, MessageKey][] = [
+  ["alcohol", "dashboard.journal.tag.alcohol"],
+  ["late_caffeine", "dashboard.journal.tag.lateCaffeine"],
+  ["late_meal", "dashboard.journal.tag.lateMeal"],
+  ["stress", "dashboard.journal.tag.stress"],
+  ["illness", "dashboard.journal.tag.illness"],
+  ["travel", "dashboard.journal.tag.travel"],
 ];
-const TAG_NAME = Object.fromEntries(TAGS);
+const TAG_KEY: Record<string, MessageKey> = Object.fromEntries(TAGS);
+/** The display name of a tag; an unknown tag shows as stored. */
+const tagName = (tag: string) => (TAG_KEY[tag] ? t(TAG_KEY[tag]) : tag);
 const RECENT_DAYS = 30;
 
-const METRICS: Record<TagEffect["metrics"][number]["metric"], [string, (v: number) => string]> = {
-  sleep_score: ["Sleep score", (v) => fmt.int(v)],
-  sleep_h: ["Sleep", (v) => fmt.duration(v * 3600)],
-  hrv: ["HRV", (v) => `${fmt.int(v)} ms`],
-  resting_hr: ["Resting HR", (v) => `${fmt.int(v)} bpm`],
+const METRICS: Record<TagEffect["metrics"][number]["metric"], [MessageKey, (v: number) => string]> = {
+  sleep_score: ["dashboard.metric.sleepScore", (v) => fmt.int(v)],
+  sleep_h: ["dashboard.metric.sleep", (v) => fmt.duration(v * 3600)],
+  hrv: ["dashboard.metric.hrv", (v) => `${fmt.int(v)} ms`],
+  resting_hr: ["dashboard.metric.restingHr", (v) => `${fmt.int(v)} bpm`],
 };
 
 /** Tags save on tap. Mount with a key per day, so nothing carries over between days. */
@@ -39,7 +42,7 @@ function DayEditor({ day, entry, onSaved }: { day: string; entry: JournalEntry |
     const next = { day, tags, note: text };
     wanted.current = next;
     setSaved(next);
-    send(() => api(`/api/journal/${day}`, { method: "PUT", body: JSON.stringify({ tags, note: text }) }), "Saved");
+    send(() => api(`/api/journal/${day}`, { method: "PUT", body: JSON.stringify({ tags, note: text }) }), t("dashboard.journal.saved"));
   }
 
   function send(request: () => Promise<unknown>, done: string) {
@@ -49,48 +52,48 @@ function DayEditor({ day, entry, onSaved }: { day: string; entry: JournalEntry |
         setMsg({ text: done });
         onSaved();
       },
-      (e: Error) => setMsg({ text: `Not saved. ${e.message}`, error: true }),
+      (e: Error) => setMsg({ text: t("dashboard.journal.notSaved", { error: e.message }), error: true }),
     );
   }
 
   function toggle(tag: string) {
     const now = wanted.current?.tags ?? [];
-    put(now.includes(tag) ? now.filter((t) => t !== tag) : [...now, tag], wanted.current?.note ?? "");
+    put(now.includes(tag) ? now.filter((x) => x !== tag) : [...now, tag], wanted.current?.note ?? "");
   }
 
   function clear() {
     wanted.current = null;
     setSaved(null);
     setNote("");
-    send(() => api(`/api/journal/${day}`, { method: "DELETE" }), "Entry removed");
+    send(() => api(`/api/journal/${day}`, { method: "DELETE" }), t("dashboard.journal.removed"));
   }
 
   return (
     <>
-      <div className="tags" role="group" aria-label="What happened this day">
+      <div className="tags" role="group" aria-label={t("dashboard.journal.whatHappened")}>
         {TAGS.map(([tag, label]) => {
           const on = !!saved?.tags.includes(tag);
           return (
             <button key={tag} className={on ? "tag on" : "tag"} aria-pressed={on} onClick={() => toggle(tag)}>
-              {label}
+              {t(label)}
             </button>
           );
         })}
         <button className={saved && !saved.tags.length ? "tag on" : "tag"} aria-pressed={!!saved && !saved.tags.length} onClick={() => put([], wanted.current?.note ?? "")}>
-          Nothing special
+          {t("dashboard.journal.nothingSpecial")}
         </button>
       </div>
       <label className="journal-note">
-        Note <span className="muted small">(only shown here, not sent to AI reviews)</span>
+        {t("dashboard.journal.note")} <span className="muted small">{t("dashboard.journal.noteHint")}</span>
         <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
       <div className="btn-row">
         <button disabled={note.trim() === (saved?.note ?? "")} onClick={() => put(wanted.current?.tags ?? [], note.trim())}>
-          Save note
+          {t("dashboard.journal.saveNote")}
         </button>
         {saved && (
           <button className="link danger" onClick={clear}>
-            Remove entry
+            {t("dashboard.journal.removeEntry")}
           </button>
         )}
         <Note message={msg} />
@@ -103,21 +106,21 @@ function EffectsCard({ effects, state }: { effects: TagEffect[] | null; state: P
   const ready = effects?.filter((e) => e.metrics.length) ?? [];
   const waiting = effects?.filter((e) => !e.metrics.length && e.days > 0) ?? [];
   return (
-    <Card title="The night after">
+    <Card title={t("dashboard.journal.nightAfter")}>
       <State {...state} />
       {effects && !ready.length && (
-        <p className="state">Nothing to compare yet. A tag needs 3 nights with it and 5 without. Use "Nothing special" on normal days, so they count as nights without.</p>
+        <p className="state">{t("dashboard.journal.nothingToCompare")}</p>
       )}
       {ready.map((e) => (
         <div key={e.tag} className="effect scroll-x">
-          <h3>{TAG_NAME[e.tag]}</h3>
+          <h3>{tagName(e.tag)}</h3>
           <table className="table">
             <thead>
               <tr>
-                <th>Average</th>
-                <th className="num">With</th>
-                <th className="num">Without</th>
-                <th className="num">Nights</th>
+                <th>{t("dashboard.journal.average")}</th>
+                <th className="num">{t("dashboard.journal.with")}</th>
+                <th className="num">{t("dashboard.journal.without")}</th>
+                <th className="num">{t("dashboard.journal.nights")}</th>
               </tr>
             </thead>
             <tbody>
@@ -125,7 +128,7 @@ function EffectsCard({ effects, state }: { effects: TagEffect[] | null; state: P
                 const [name, show] = METRICS[m.metric];
                 return (
                   <tr key={m.metric}>
-                    <td>{name}</td>
+                    <td>{t(name)}</td>
                     <td className="num">
                       <strong>{show(m.with_tag)}</strong>
                     </td>
@@ -140,14 +143,14 @@ function EffectsCard({ effects, state }: { effects: TagEffect[] | null; state: P
           </table>
         </div>
       ))}
-      {waiting.length > 0 && <p className="muted small">Not enough nights yet: {waiting.map((e) => `${TAG_NAME[e.tag]} (${e.days})`).join(", ")}.</p>}
-      {ready.length > 0 && <p className="muted small">Last 180 days, journal days only. A difference can have other causes, especially with few nights.</p>}
+      {waiting.length > 0 && <p className="muted small">{t("dashboard.journal.notEnough", { list: waiting.map((e) => `${tagName(e.tag)} (${e.days})`).join(", ") })}</p>}
+      {ready.length > 0 && <p className="muted small">{t("dashboard.journal.caveat")}</p>}
     </Card>
   );
 }
 
 export function Journal() {
-  useTitle("Journal");
+  useTitle(t("dashboard.nav.journal"));
   const { params, update } = useQuery();
   const today = isoDaysAgo(0);
   const wanted = params.get("day") ?? "";
@@ -161,19 +164,19 @@ export function Journal() {
   return (
     <>
       <div className="page-head">
-        <h1>Journal</h1>
+        <h1>{t("dashboard.nav.journal")}</h1>
         <div className="controls">
-          <button onClick={() => go(shiftDay(day, -1))} aria-label="Previous day">
+          <button onClick={() => go(shiftDay(day, -1))} aria-label={t("dashboard.journal.prevDay")}>
             ←
           </button>
-          <input type="date" aria-label="Day" value={day} max={today} onChange={(e) => go(e.target.value)} />
-          <button onClick={() => go(shiftDay(day, 1))} aria-label="Next day" disabled={day === today}>
+          <input type="date" aria-label={t("dashboard.journal.day")} value={day} max={today} onChange={(e) => go(e.target.value)} />
+          <button onClick={() => go(shiftDay(day, 1))} aria-label={t("dashboard.journal.nextDay")} disabled={day === today}>
             →
           </button>
         </div>
       </div>
-      <Card title={day === today ? "Today" : fmt.date(day)}>
-        <p className="muted small">Tag what happened during the day. It is compared with the night that follows.</p>
+      <Card title={day === today ? t("dashboard.cal.today") : fmt.date(day)}>
+        <p className="muted small">{t("dashboard.journal.intro")}</p>
         <State error={entry.error} loading={!entry.fresh && !entry.error} onRetry={entry.reload} />
         {entry.fresh && entry.data && (
           <DayEditor
@@ -189,9 +192,9 @@ export function Journal() {
       </Card>
       <div className="grid-2">
         <EffectsCard effects={effects.data} state={{ ...effects.state, refreshing: false }} />
-        <Card title={`Last ${RECENT_DAYS} days`}>
+        <Card title={t("dashboard.journal.lastDays", { n: RECENT_DAYS })}>
           <State {...recent.state} refreshing={false} />
-          {recent.data?.length === 0 && <p className="state">No entries yet.</p>}
+          {recent.data?.length === 0 && <p className="state">{t("dashboard.journal.noEntries")}</p>}
           {!!recent.data?.length && (
             <ul className="journal-list">
               {recent.data.map((e) => (
@@ -200,7 +203,7 @@ export function Journal() {
                     {fmt.date(e.day)}
                   </button>
                   <div>
-                    {e.tags.map((t) => TAG_NAME[t] ?? t).join(", ") || <span className="muted">Nothing special</span>}
+                    {e.tags.map(tagName).join(", ") || <span className="muted">{t("dashboard.journal.nothingSpecial")}</span>}
                     {e.note && <div className="muted small">{e.note}</div>}
                   </div>
                 </li>

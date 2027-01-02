@@ -530,3 +530,5 @@ ol.steps { margin: 4px 0 8px; padding-left: 20px; }
 .stage-typical { background: color-mix(in srgb, var(--text) 12%, transparent); border-radius: 999px; }
 .stage-fill { left: 0; border-radius: 999px; }
 .stage-bar > .stage-usual { top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.lang-toggle { font-size: 0.75rem; font-weight: 650; letter-spacing: 0.04em; }
+.login-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

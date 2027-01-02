@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app import user_settings
 from app.api.common import activity_dict, date_range, row
 from app.auth import get_db, require_user
+from app.i18n import tr
 from app.ingest.normalize import utc_now
 from app.insights import sleep as sleep_insights
 from app.models import Activity, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
@@ -174,7 +175,7 @@ def sleep_night(day: date, db: Session = Depends(get_db)):
     """One night in detail: stage timeline, overnight heart rate, HRV, and the usual values of the nights before."""
     s = db.get(Sleep, day)
     if s is None:
-        raise HTTPException(404, "No sleep recorded for this night")
+        raise HTTPException(404, tr("data.no_sleep"))
     offset = timedelta(seconds=s.tz_offset_s or 0)
     epoch = datetime(1970, 1, 1)
 

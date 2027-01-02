@@ -1,12 +1,9 @@
 import type { KeyboardEvent, PointerEvent } from "react";
+import { t } from "../../lib/i18n";
 import { SLEEP, STEPS, battery, heart, moment } from "./day";
 
-export const LANES = [
-  { key: "sleep", name: "Sleep" },
-  { key: "move", name: "Activity" },
-  { key: "heart", name: "Heart rate" },
-  { key: "battery", name: "Body Battery" },
-] as const;
+export const LANES = ["sleep", "move", "heart", "battery"] as const;
+const laneName = (key: (typeof LANES)[number]) => t(`landing.lane.${key}`);
 
 const [W, GUTTER, LANE, GAP] = [960, 108, 44, 14];
 const PLOT = W - GUTTER - 8;
@@ -57,19 +54,19 @@ export function DayArt({ at, onAt }: Readonly<{ at: number; onAt: (h: number) =>
         className="day-plot"
         tabIndex={0}
         role="slider"
-        aria-label="An illustrative day of data. Use the left and right arrow keys to move through it in 15-minute steps."
+        aria-label={t("landing.day.aria")}
         aria-valuemin={0}
         aria-valuemax={24}
         aria-valuenow={Math.round(at * 100) / 100}
-        aria-valuetext={`${m.time}: ${m.sleep}. ${m.activity}. Heart rate ${m.heart} bpm. Body Battery ${m.battery}.`}
+        aria-valuetext={t("landing.day.valueText", { time: m.time, sleep: m.sleep, activity: m.activity, heart: m.heart, battery: m.battery })}
         onKeyDown={onKey}
       >
         <svg viewBox={`0 0 ${W} ${H}`} onPointerMove={onPointer} aria-hidden="true">
           {LANES.map((l, i) => (
-            <g key={l.key}>
+            <g key={l}>
               <rect className="da-track" x={GUTTER} y={top(i)} width={PLOT} height={LANE} rx={8} />
               <text className="da-label" x={GUTTER - 14} y={top(i) + LANE / 2} textAnchor="end" dominantBaseline="central">
-                {l.name}
+                {laneName(l)}
               </text>
             </g>
           ))}
@@ -95,7 +92,7 @@ export function DayArt({ at, onAt }: Readonly<{ at: number; onAt: (h: number) =>
           <circle className="da-dot da-dot-battery" cx={x(at)} cy={top(3) + LANE - (battery(at) / 100) * LANE} r={4.5} />
         </svg>
       </div>
-      <figcaption>An illustrative day. Move across it to read any moment.</figcaption>
+      <figcaption>{t("landing.day.caption")}</figcaption>
     </figure>
   );
 }
@@ -106,8 +103,8 @@ export function Readout({ at }: Readonly<{ at: number }>) {
   const rows: [string, string][] = [
     ["sleep", m.sleep],
     ["move", m.activity],
-    ["heart", `${m.heart} bpm`],
-    ["battery", `${m.battery} of 100`],
+    ["heart", t("landing.day.bpm", { value: m.heart })],
+    ["battery", t("landing.day.batteryOf", { value: m.battery })],
   ];
   return (
     <aside className="lp-readout" aria-hidden="true">
@@ -115,7 +112,7 @@ export function Readout({ at }: Readonly<{ at: number }>) {
       <dl>
         {rows.map(([key, value], i) => (
           <div key={key} className={`lp-readout-${key}`}>
-            <dt>{LANES[i].name}</dt>
+            <dt>{laneName(LANES[i])}</dt>
             <dd>{value}</dd>
           </div>
         ))}

@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app import user_settings
+from app.i18n import current_lang, tr
 from app.ingest.normalize import utc_now
 from app.insights import sleep as sleep_insights
 from app.insights import training
@@ -177,9 +178,9 @@ def activity_detail(db: Session, activity_id: int) -> dict | None:
 def save_review(db: Session, activity_id: int, text: str, source: str) -> ActivityReview:
     text = (text or "").strip()
     if not text:
-        raise ValueError("Review text is empty")
+        raise ValueError(tr("review.empty"))
     if len(text) > MAX_REVIEW_CHARS:
-        raise ValueError(f"Review is longer than {MAX_REVIEW_CHARS} characters")
+        raise ValueError(tr("review.too_long", max_chars=MAX_REVIEW_CHARS))
     if db.get(Activity, activity_id) is None:
         raise LookupError(f"No activity with id {activity_id}")
     review = ActivityReview(activity_id=activity_id, text=text, source=source)
@@ -327,6 +328,65 @@ Write Markdown in exactly this layout, with no intro or closing lines:
 Only if something is worth checking; otherwise leave this section out.
 
 Bold the key numbers (for example **5.6 h**, **HRV 52 ms**). No tables. Under 300 words in total."""
+
+# The same layouts with Vietnamese headings, used when the request asks for Vietnamese.
+AI_ACTIVITY_FORMAT_VI = """
+## Answer format
+Write Markdown in exactly this layout, with no intro or closing lines:
+
+**Nhận xét chung:** one sentence on how the session went.
+
+### Pace
+### Nhịp tim
+### Mức độ hồi phục
+(under each heading: 1-3 bullets, each under 20 words)
+
+### Buổi tập tiếp theo
+1. to 3. numbered, concrete actions, each under 20 words.
+
+Bold the key numbers (for example **6:59/km**, **170 bpm**). No tables. Under 200 words in total."""
+
+AI_OVERVIEW_FORMAT_VI = """
+## Answer format
+Write Markdown in exactly this layout, with no intro or closing lines:
+
+**Nhận xét chung:** one sentence on the overall trend.
+
+### Giấc ngủ
+### Hồi phục
+### Tập luyện
+(under each heading: 1-3 bullets, each under 20 words)
+
+### 1-2 tuần tới
+1. to 3. numbered, concrete actions, each under 20 words.
+
+### Nên hỏi bác sĩ
+Only if something is worth checking; otherwise leave this section out.
+
+Bold the key numbers (for example **5.6 h**, **HRV 52 ms**). No tables. Under 300 words in total."""
+
+AI_LANGUAGE_NOTE_VI = """
+
+## Language
+Write the whole review in Vietnamese (tiếng Việt, with full diacritics), using exactly the Vietnamese headings given above.
+Write the way a friendly Vietnamese running coach would speak to the reader: call them "bạn", use short everyday sentences, and do not translate English phrases word for word.
+Keep units and abbreviations such as h, km, bpm, ms, HRV and REM as they are.
+If a memory update is requested, keep the <memory> and </memory> tags exactly as written."""
+
+
+def ai_activity_format() -> str:
+    """Layout rules for an in-app workout review, in the request's language."""
+    return AI_ACTIVITY_FORMAT_VI + AI_LANGUAGE_NOTE_VI if current_lang.get() == "vi" else AI_ACTIVITY_FORMAT
+
+
+def ai_overview_format() -> str:
+    """Layout rules for an in-app health or sleep review; add ai_language_note() after the memory rules."""
+    return AI_OVERVIEW_FORMAT_VI if current_lang.get() == "vi" else AI_OVERVIEW_FORMAT
+
+
+def ai_language_note() -> str:
+    """The instruction to answer in the request's language; empty for English."""
+    return AI_LANGUAGE_NOTE_VI if current_lang.get() == "vi" else ""
 
 
 def _md_table(rows: list[dict], columns: list[str]) -> str:

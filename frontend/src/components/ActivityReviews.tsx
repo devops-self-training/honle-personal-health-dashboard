@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../lib/api";
 import { fmt } from "../lib/format";
+import { t, type MessageKey } from "../lib/i18n";
 import { useApi } from "../lib/useApi";
 import { useAi } from "../lib/useAi";
 import { Markdown } from "./Markdown";
@@ -8,7 +9,12 @@ import { Card, State } from "./Card";
 
 type Review = { id: number; text: string; source: "pasted" | "claude" | "ollama" | "workers_ai"; created_at: string };
 
-const SOURCE_LABEL: Record<Review["source"], string> = { pasted: "pasted", claude: "saved by Claude", ollama: "local model (Ollama)", workers_ai: "Workers AI" };
+const SOURCE_LABEL: Record<Review["source"], MessageKey> = {
+  pasted: "dashboard.review.source.pasted",
+  claude: "dashboard.review.source.claude",
+  ollama: "dashboard.review.source.ollama",
+  workers_ai: "dashboard.review.source.workersAi",
+};
 
 /** Saved reviews for one activity: paste Claude's answer here, or let Claude save it via the connector. */
 export function ActivityReviews({ activityId }: { activityId: number }) {
@@ -47,20 +53,20 @@ export function ActivityReviews({ activityId }: { activityId: number }) {
   }
 
   async function remove(id: number) {
-    if (!window.confirm("Delete this review?")) return;
+    if (!window.confirm(t("dashboard.review.deleteConfirm"))) return;
     await api(`/api/claude/reviews/${id}`, { method: "DELETE" }).catch((e: Error) => setMsg(e.message));
     reload();
   }
 
   return (
-    <Card title="Reviews">
+    <Card title={t("dashboard.review.title")}>
       <State error={error} onRetry={reload} />
       {data?.map((r) => (
         <article key={r.id} className="review">
           <header className="muted small">
-            {fmt.dateTime(r.created_at + "Z")} · {SOURCE_LABEL[r.source] ?? r.source}
+            {fmt.dateTime(r.created_at + "Z")} · {SOURCE_LABEL[r.source] ? t(SOURCE_LABEL[r.source]) : r.source}
             <button className="link danger small" onClick={() => remove(r.id)}>
-              Delete
+              {t("dashboard.review.delete")}
             </button>
           </header>
           <div className="review-text"><Markdown text={r.text} /></div>
@@ -68,19 +74,19 @@ export function ActivityReviews({ activityId }: { activityId: number }) {
       ))}
       <textarea
         className="token"
-        aria-label="Your review or notes"
+        aria-label={t("dashboard.review.textAria")}
         rows={4}
-        placeholder="Paste Claude's review here (or any notes about this workout)…"
+        placeholder={t("dashboard.review.textPlaceholder")}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
       <div className="btn-row">
         <button className="primary" disabled={busy || !text.trim()} onClick={save}>
-          {busy ? "Saving…" : "Save review"}
+          {busy ? t("dashboard.review.saving") : t("dashboard.review.saveReview")}
         </button>
         {ai.enabled && (
-          <button disabled={generating} onClick={generate} title={`Runs ${ai.model} on Cloudflare Workers AI and saves the answer`}>
-            {generating ? `Reviewing with ${ai.model}…` : "Review with Workers AI"}
+          <button disabled={generating} onClick={generate} title={t("dashboard.review.workersHint", { model: ai.model ?? "" })}>
+            {generating ? t("dashboard.review.reviewing", { model: ai.model ?? "" }) : t("dashboard.review.withWorkers")}
           </button>
         )}
         {msg && <span className="state error small" role="alert">{msg}</span>}

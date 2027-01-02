@@ -4,6 +4,7 @@ import { AccountLinks } from "./components/AccountLinks";
 import { State } from "./components/Card";
 import { Nav } from "./components/Nav";
 import { ApiError, api } from "./lib/api";
+import { t } from "./lib/i18n";
 import { MeContext, type Me } from "./lib/me";
 import { Login } from "./pages/Login";
 
@@ -88,10 +89,10 @@ export function App() {
     return (
       <main className="login">
         <div className="card login-card" role="alert">
-          <h1>Dashboard unavailable</h1>
+          <h1>{t("app.unavailable")}</h1>
           <p className="state">{problem}</p>
           <button className="primary" onClick={check}>
-            Try again
+            {t("app.tryAgain")}
           </button>
         </div>
       </main>
@@ -119,7 +120,7 @@ export function App() {
     <MeContext.Provider value={me}>
     <div className="shell">
       <a className="skip-link" href="#main">
-        Skip to content
+        {t("app.skipToContent")}
       </a>
       <Nav me={me} onLogout={logout} />
       <main className="content" id="main" tabIndex={-1}>

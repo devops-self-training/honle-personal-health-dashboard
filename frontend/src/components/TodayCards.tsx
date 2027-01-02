@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { fmt, isoDaysAgo } from "../lib/format";
+import { t } from "../lib/i18n";
 import { type TrendKey, type TrendRow, compareToUsual } from "../lib/trends";
 import type { Dashboard, Tile } from "../lib/types";
 import { Card } from "./Card";
@@ -7,7 +8,7 @@ import { Card } from "./Card";
 /** When a reading is from: nothing for today, so only older values carry a date. */
 function asOf(date?: string | null): string | undefined {
   if (!date || date >= isoDaysAgo(0)) return undefined;
-  return date === isoDaysAgo(1) ? "Yesterday" : fmt.date(date);
+  return date === isoDaysAgo(1) ? t("dashboard.today.yesterday") : fmt.date(date);
 }
 
 type ReadingProps = {
@@ -37,29 +38,41 @@ function Reading({ label, tile, to, format = fmt.int, unit, baseline }: Readonly
         </span>
         {compared && (
           <span className={`reading-note${tone}`}>
-            {{ above: "Above", below: "Below", near: "Near" }[compared.side]} usual ({format(compared.usual)})
+            {t(`dashboard.today.${compared.side}`, { usual: format(compared.usual) })}
           </span>
         )}
         {note && <span className="reading-note">{note}</span>}
-        {tile.value == null && <span className="reading-note">No reading yet</span>}
+        {tile.value == null && <span className="reading-note">{t("dashboard.today.noReading")}</span>}
       </Link>
     </li>
   );
 }
 
 /** How the body is doing: each reading against the 28 days before it. */
-export function RecoveryCard({ tiles: t, rows }: Readonly<{ tiles: Dashboard["tiles"]; rows: TrendRow[] }>) {
+export function RecoveryCard({ tiles, rows }: Readonly<{ tiles: Dashboard["tiles"]; rows: TrendRow[] }>) {
   return (
-    <Card title="Recovery">
+    <Card title={t("dashboard.today.recovery")}>
       <ul className="readings">
-        <Reading label="Sleep score" tile={t.sleep_score} to="/sleep" baseline={{ rows, key: "sleep_score", better: "higher" }} />
-        <Reading label="Heart rate variability" tile={t.hrv} unit="ms" to="/body" baseline={{ rows, key: "hrv", better: "higher" }} />
-        <Reading label="Resting heart rate" tile={t.resting_hr} unit="bpm" to="/health" baseline={{ rows, key: "resting_hr", better: "lower" }} />
-        <Reading label="Body Battery high" tile={t.body_battery} to="/health" baseline={{ rows, key: "body_battery_high", better: "higher" }} />
-        <Reading label="Average stress" tile={t.stress} to="/health" baseline={{ rows, key: "stress_avg", better: "lower" }} />
-        <Reading label="VO₂ max" tile={t.vo2max} format={fmt.num} to="/body" />
+        <Reading label={t("dashboard.metric.sleepScore")} tile={tiles.sleep_score} to="/sleep" baseline={{ rows, key: "sleep_score", better: "higher" }} />
+        <Reading label={t("dashboard.metric.hrvLong")} tile={tiles.hrv} unit="ms" to="/body" baseline={{ rows, key: "hrv", better: "higher" }} />
+        <Reading label={t("dashboard.metric.restingHrLong")} tile={tiles.resting_hr} unit="bpm" to="/health" baseline={{ rows, key: "resting_hr", better: "lower" }} />
+        <Reading label={t("dashboard.metric.bodyBatteryHigh")} tile={tiles.body_battery} to="/health" baseline={{ rows, key: "body_battery_high", better: "higher" }} />
+        <Reading label={t("dashboard.metric.stressAvg")} tile={tiles.stress} to="/health" baseline={{ rows, key: "stress_avg", better: "lower" }} />
+        <Reading label="VO₂ max" tile={tiles.vo2max} format={fmt.num} to="/body" />
       </ul>
     </Card>
+  );
+}
+
+/** A sentence with one value in bold, in the word order of the current language. */
+function Bold({ text, value }: Readonly<{ text: string; value: string }>) {
+  const [before, after] = text.split("{value}");
+  return (
+    <>
+      {before}
+      <b>{value}</b>
+      {after}
+    </>
   );
 }
 
@@ -76,9 +89,9 @@ function GoalRow({ label, tile, goal, format, unit, color, to }: Readonly<GoalPr
           {note && <small>{note}</small>}
         </span>
         <span className="goal-row-value">
-          <b>{format(tile.value)}</b> of {format(goal)}
+          <Bold text={t("dashboard.goals.progress", { goal: format(goal) })} value={format(tile.value)} />
           {unit && ` ${unit}`}
-          {share === 1 && <span className="goal-row-done">, reached</span>}
+          {share === 1 && <span className="goal-row-done">{t("dashboard.goals.reached")}</span>}
         </span>
         <span className="goal-row-bar" aria-hidden="true">
           <span style={{ width: `${share * 100}%`, background: color }} />
@@ -91,15 +104,15 @@ function GoalRow({ label, tile, goal, format, unit, color, to }: Readonly<GoalPr
 const km = (m: number | null) => fmt.num(m == null ? null : m / 1000);
 
 /** Progress towards the goals from Settings. */
-export function GoalsCard({ tiles: t, goals }: Readonly<{ tiles: Dashboard["tiles"]; goals: Dashboard["goals"] }>) {
+export function GoalsCard({ tiles, goals }: Readonly<{ tiles: Dashboard["tiles"]; goals: Dashboard["goals"] }>) {
   return (
-    <Card title="Goals" actions={<Link to="/settings">Edit goals</Link>}>
+    <Card title={t("dashboard.goals.title")} actions={<Link to="/settings">{t("dashboard.goals.edit")}</Link>}>
       <ul className="goal-rows">
-        <GoalRow label="Steps" tile={t.steps} goal={goals.steps} format={fmt.int} color="var(--ring-steps)" to="/health" />
-        <GoalRow label="Sleep" tile={t.sleep_s} goal={goals.sleep_h * 3600} format={fmt.duration} color="var(--ring-time)" to="/sleep" />
-        <GoalRow label="Intensity, 7 days" tile={t.week_intensity_min} goal={goals.week_intensity_min} format={fmt.int} unit="min" color="var(--ring-intensity)" to="/health" />
-        <GoalRow label="Distance, 7 days" tile={t.week_distance_m} goal={goals.week_km * 1000} format={km} unit="km" color="var(--ring-week)" to="/activities" />
-        <GoalRow label="Last run" tile={t.last_run_m} goal={goals.run_km * 1000} format={km} unit="km" color="var(--ring-run)" to="/training" />
+        <GoalRow label={t("dashboard.metric.steps")} tile={tiles.steps} goal={goals.steps} format={fmt.int} color="var(--ring-steps)" to="/health" />
+        <GoalRow label={t("dashboard.metric.sleep")} tile={tiles.sleep_s} goal={goals.sleep_h * 3600} format={fmt.duration} color="var(--ring-time)" to="/sleep" />
+        <GoalRow label={t("dashboard.goals.intensity7")} tile={tiles.week_intensity_min} goal={goals.week_intensity_min} format={fmt.int} unit="min" color="var(--ring-intensity)" to="/health" />
+        <GoalRow label={t("dashboard.goals.distance7")} tile={tiles.week_distance_m} goal={goals.week_km * 1000} format={km} unit="km" color="var(--ring-week)" to="/activities" />
+        <GoalRow label={t("dashboard.goals.lastRun")} tile={tiles.last_run_m} goal={goals.run_km * 1000} format={km} unit="km" color="var(--ring-run)" to="/training" />
       </ul>
     </Card>
   );

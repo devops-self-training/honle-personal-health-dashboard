@@ -1,3 +1,5 @@
+import { locale, t } from "../../lib/i18n";
+
 /** An illustrative day for the landing page, not anyone's real data. Hours run from 0 to 24. */
 
 export type Stage = "awake" | "rem" | "light" | "deep";
@@ -30,19 +32,18 @@ export function battery(h: number): number {
   return Math.max(18, 86 - drain * 3.2);
 }
 
-const STAGE_NAMES: Record<Stage, string> = { awake: "Awake in bed", rem: "REM sleep", light: "Light sleep", deep: "Deep sleep" };
-
 /** What the readout shows for one moment of the day. */
 export function moment(h: number) {
   const span = SLEEP.find(([, a, b]) => a <= h && h < b);
   const steps = STEPS[Math.min(23, Math.floor(h))];
-  let activity = steps ? `${steps.toLocaleString()} steps this hour` : "Still";
-  if (running(h)) activity = `Running, ${steps.toLocaleString()} steps this hour`;
+  const count = steps.toLocaleString(locale());
+  let activity = steps ? t(steps === 1 ? "landing.day.stepsOne" : "landing.day.steps", { count }) : t("landing.day.still");
+  if (running(h)) activity = t(steps === 1 ? "landing.day.runningOne" : "landing.day.running", { count });
   const hh = Math.floor(h) % 24;
   const mm = Math.floor((h % 1) * 60);
   return {
     time: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
-    sleep: span ? STAGE_NAMES[span[0]] : "Up",
+    sleep: span ? t(`landing.day.stage.${span[0]}`) : t("landing.day.up"),
     activity,
     heart: Math.round(heart(h)),
     battery: Math.round(battery(h)),

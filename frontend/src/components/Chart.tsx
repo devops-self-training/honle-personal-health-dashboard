@@ -2,6 +2,7 @@ import ReactECharts from "echarts-for-react/lib/core";
 import type { EChartsOption } from "echarts";
 import { echarts } from "../lib/echarts";
 import { chartColors, useDark } from "../lib/theme";
+import { locale, t } from "../lib/i18n";
 
 type Props = {
   option: (c: ReturnType<typeof chartColors>) => EChartsOption;
@@ -31,11 +32,11 @@ export function Chart({ option, height = 260, label, onEvents }: Readonly<Props>
 }
 
 /** One-line summary of a series for a chart label, for example "Steps: latest 8,000, lowest 3,000, highest 14,000". */
-export function describe(name: string, values: (number | null | undefined)[], format: (v: number) => string = (v) => v.toLocaleString(undefined, { maximumFractionDigits: 1 })): string {
+export function describe(name: string, values: (number | null | undefined)[], format: (v: number) => string = (v) => v.toLocaleString(locale(), { maximumFractionDigits: 1 })): string {
   const v = values.filter((x): x is number => x != null);
-  if (!v.length) return `${name}: no data`;
+  if (!v.length) return t("training.chart.noData", { name });
   const [min, max] = v.reduce(([lo, hi], x) => [Math.min(lo, x), Math.max(hi, x)], [v[0], v[0]]);
-  return `${name}: latest ${format(v[v.length - 1])}, lowest ${format(min)}, highest ${format(max)}`;
+  return t("training.chart.summary", { name, latest: format(v[v.length - 1]), min: format(min), max: format(max) });
 }
 
 export function axisStyle(c: ReturnType<typeof chartColors>) {

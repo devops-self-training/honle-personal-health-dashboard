@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { fmt } from "../lib/format";
+import { locale, t } from "../lib/i18n";
 import { STAGES, stageColor } from "../lib/sleep";
 import { chartColors, useDark } from "../lib/theme";
 import type { SleepStage, StageSpan } from "../lib/types";
 
 /** Lanes from top to bottom: lighter sleep sits higher, as on most hypnograms. */
 const LANES: SleepStage[] = ["awake", "rem", "light", "deep"];
-const NAMES: Record<SleepStage, string> = { awake: "Awake", rem: "REM", light: "Light", deep: "Deep" };
 const GUTTER = 56;
 const AXIS = 26;
 const BAR = 14;
@@ -30,14 +30,14 @@ function useWidth() {
 const ms = (iso: string) => new Date(iso).getTime();
 const clock = (t: number) => fmt.clock(new Date(t).toISOString());
 /** Short hour label for the axis: "3 AM" or "03", as the locale writes hours. */
-const hourLabel = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric" });
+const hourLabel = (t: number) => new Date(t).toLocaleTimeString(locale(), { hour: "numeric" });
 
 function describeMoment(at: number | null, span: StageSpan | null): string {
-  if (at == null) return "Point at the night, or focus it and use the arrow keys, to read one moment.";
-  if (!span) return `${clock(at)}: no stage recorded.`;
-  const what = span.stage === "awake" ? "awake" : `${NAMES[span.stage].toLowerCase()} sleep`;
+  if (at == null) return t("health.hypno.hint");
+  if (!span) return t("health.hypno.none", { at: clock(at) });
+  const what = t(`health.hypno.what.${span.stage}`);
   const [a, b] = [ms(span.start), ms(span.end)];
-  return `${clock(at)}: ${what}, from ${clock(a)} to ${clock(b)} (${fmt.duration((b - a) / 1000)}).`;
+  return t("health.hypno.moment", { at: clock(at), what, from: clock(a), to: clock(b), length: fmt.duration((b - a) / 1000) });
 }
 
 /** The night's stages over time. Move a pointer across it, or focus it and use the arrow keys, to read one moment. */
@@ -97,7 +97,7 @@ export function Hypnogram({ stages }: Readonly<{ stages: StageSpan[] }>) {
         className="hypnogram-plot"
         tabIndex={0}
         role="slider"
-        aria-label={`Sleep stages from ${clock(t0)} to ${clock(t1)}. Use the left and right arrow keys to move through the night in 5-minute steps.`}
+        aria-label={t("health.hypno.aria", { from: clock(t0), to: clock(t1) })}
         aria-valuemin={t0}
         aria-valuemax={t1}
         aria-valuenow={at ?? t0}
@@ -111,7 +111,7 @@ export function Hypnogram({ stages }: Readonly<{ stages: StageSpan[] }>) {
               <g key={s}>
                 <line className="hypnogram-lane" x1={GUTTER} x2={GUTTER + plot} y1={y(s)} y2={y(s)} />
                 <text className="hypnogram-label" x={GUTTER - 10} y={y(s)} textAnchor="end" dominantBaseline="central">
-                  {NAMES[s]}
+                  {t(`health.stage.${s}`)}
                 </text>
               </g>
             ))}

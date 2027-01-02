@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { api } from "../lib/api";
+import { t } from "../lib/i18n";
 
 /**
  * Copies a ready-made review prompt with the data, then opens claude.ai in a new tab.
  * Uses the user's own Claude login; nothing is sent to Claude by this app.
  */
-export function CopyForClaude({ path, label = "Review with Claude" }: { path: string; label?: string }) {
+export function CopyForClaude({ path, label = t("dashboard.claude.review") }: { path: string; label?: string }) {
   const [state, setState] = useState<"idle" | "busy" | "copied" | "error">("idle");
   const [fallback, setFallback] = useState<string | null>(null);
 
@@ -31,13 +32,13 @@ export function CopyForClaude({ path, label = "Review with Claude" }: { path: st
 
   return (
     <span className="claude-copy">
-      <button onClick={run} disabled={state === "busy"} title="Copies your data and a review prompt, then opens claude.ai">
-        {state === "busy" ? "Preparing…" : label}
+      <button onClick={run} disabled={state === "busy"} title={t("dashboard.claude.hint")}>
+        {state === "busy" ? t("dashboard.claude.preparing") : label}
       </button>
-      {state === "copied" && <span className="muted small">Copied. Paste it into the claude.ai tab.</span>}
-      {state === "error" && !fallback && <span className="state error small">Could not prepare the data.</span>}
+      {state === "copied" && <span className="muted small">{t("dashboard.claude.copied")}</span>}
+      {state === "error" && !fallback && <span className="state error small">{t("dashboard.claude.failed")}</span>}
       {fallback && (
-        <textarea className="token" readOnly rows={6} value={fallback} onFocus={(e) => e.currentTarget.select()} aria-label="Prompt to copy" />
+        <textarea className="token" readOnly rows={6} value={fallback} onFocus={(e) => e.currentTarget.select()} aria-label={t("dashboard.claude.promptAria")} />
       )}
     </span>
   );

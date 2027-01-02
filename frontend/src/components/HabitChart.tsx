@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { fmt } from "../lib/format";
+import { t, type MessageKey } from "../lib/i18n";
 import type { DayInfo } from "../lib/types";
 import { Card } from "./Card";
 
@@ -13,11 +14,11 @@ const atLeast = (value: number | null | undefined, goal: number) => (value == nu
 function habits(g: Goals): Habit[] {
   const intensity = g.week_intensity_goal_min / 7;
   return [
-    { name: "Steps", goal: `${fmt.int(g.steps_goal)} or more`, color: "var(--ring-steps)", met: (d) => atLeast(d.daily?.steps, g.steps_goal) },
-    { name: "Sleep", goal: `${fmt.duration(g.sleep_target_h * 3600)} or more`, color: "var(--ring-time)", met: (d) => atLeast(d.sleep?.duration_s, g.sleep_target_h * 3600) },
+    { name: t("dashboard.metric.steps"), goal: t("dashboard.habit.orMore", { value: fmt.int(g.steps_goal) }), color: "var(--ring-steps)", met: (d) => atLeast(d.daily?.steps, g.steps_goal) },
+    { name: t("dashboard.metric.sleep"), goal: t("dashboard.habit.orMore", { value: fmt.duration(g.sleep_target_h * 3600) }), color: "var(--ring-time)", met: (d) => atLeast(d.sleep?.duration_s, g.sleep_target_h * 3600) },
     // A day without any data was probably not synced, so it is not counted as a missed workout.
-    { name: "Activity", goal: "Any recorded", color: "var(--ring-run)", met: (d) => (d.activities.length ? true : d.daily || d.sleep ? false : null) },
-    { name: "Intensity", goal: `${fmt.int(Math.ceil(intensity))} min or more`, color: "var(--ring-intensity)", met: (d) => atLeast(d.daily?.intensity_minutes, intensity) },
+    { name: t("dashboard.metric.activity"), goal: t("dashboard.habit.anyRecorded"), color: "var(--ring-run)", met: (d) => (d.activities.length ? true : d.daily || d.sleep ? false : null) },
+    { name: t("dashboard.metric.intensity"), goal: t("dashboard.habit.minOrMore", { value: fmt.int(Math.ceil(intensity)) }), color: "var(--ring-intensity)", met: (d) => atLeast(d.daily?.intensity_minutes, intensity) },
   ];
 }
 
@@ -31,14 +32,14 @@ function bestStreak(results: Result[]): number {
   return best;
 }
 
-const TEXT: Record<Result, string> = { met: "goal met", missed: "goal missed", none: "no result" };
+const TEXT: Record<Result, MessageKey> = { met: "dashboard.habit.goalMet", missed: "dashboard.habit.goalMissed", none: "dashboard.habit.noResult" };
 
 /** One row per habit and one square per day of the month, judged against the goals in Settings. */
 export function HabitChart({ days, goals, today }: { days: Map<string, DayInfo>; goals: Goals; today: string }) {
   const entries = [...days];
   const columns = { "--days": entries.length } as CSSProperties;
   return (
-    <Card title="Habits">
+    <Card title={t("dashboard.habit.title")}>
       <div className="habits">
         {habits(goals).map((h) => {
           const results = entries.map(([day, info]): Result => {
@@ -50,21 +51,21 @@ export function HabitChart({ days, goals, today }: { days: Map<string, DayInfo>;
           const met = results.filter((r) => r === "met").length;
           const judged = results.filter((r) => r !== "none").length;
           const streak = bestStreak(results);
-          const summary = judged ? `${met} of ${judged} days` : "No data";
+          const summary = judged ? t(judged === 1 ? "dashboard.habit.summary.one" : "dashboard.habit.summary.other", { met, judged }) : t("dashboard.habit.noData");
           return (
             <div className="habit" key={h.name}>
               <div>
                 <strong>{h.name}</strong>
                 <div className="muted small">{h.goal}</div>
               </div>
-              <div className="habit-days" style={{ ...columns, color: h.color }} role="img" aria-label={`${h.name}, ${h.goal}: ${summary}, best streak ${streak}`}>
+              <div className="habit-days" style={{ ...columns, color: h.color }} role="img" aria-label={t("dashboard.habit.aria", { name: h.name, goal: h.goal, summary, streak })}>
                 {entries.map(([day], i) => (
-                  <i key={day} className={results[i]} title={`${fmt.date(day)}: ${TEXT[results[i]]}`} />
+                  <i key={day} className={results[i]} title={t("dashboard.habit.dayTitle", { date: fmt.date(day), result: t(TEXT[results[i]]) })} />
                 ))}
               </div>
               <div className="habit-total">
                 <strong>{summary}</strong>
-                <div className="muted small">Best streak {streak}</div>
+                <div className="muted small">{t("dashboard.habit.bestStreak", { streak })}</div>
               </div>
             </div>
           );
@@ -78,9 +79,9 @@ export function HabitChart({ days, goals, today }: { days: Map<string, DayInfo>;
         </div>
       </div>
       <p className="habit-key muted small">
-        <span><i className="met" /> Met</span>
-        <span><i className="missed" /> Missed</span>
-        <span><i className="none" /> No result</span>
+        <span><i className="met" /> {t("dashboard.habit.met")}</span>
+        <span><i className="missed" /> {t("dashboard.habit.missed")}</span>
+        <span><i className="none" /> {t("dashboard.habit.none")}</span>
       </p>
     </Card>
   );

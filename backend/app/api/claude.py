@@ -11,6 +11,7 @@ from app.api.common import row
 from app.auth import get_db, require_user
 from app.config import get_settings
 from app.db import system_session
+from app.i18n import tr
 from app.models import ActivityReview, HealthReview, User
 
 router = APIRouter(prefix="/api/claude", dependencies=[Depends(require_user)])
@@ -66,7 +67,7 @@ def _ai(prompt: str) -> str:
 
 def require_ai_consent(user: User = Depends(require_user)) -> None:
     if not user.ai_reviews_enabled:
-        raise HTTPException(403, "Turn on AI reviews in Settings first. They send your health data to Cloudflare.")
+        raise HTTPException(403, tr("claude.ai_consent"))
 
 
 @router.post("/activity/{activity_id}/ai-review", dependencies=[Depends(require_ai_consent)])
@@ -75,7 +76,7 @@ def ai_activity_review(activity_id: int, db: Session = Depends(get_db)):
     prompt = claude_data.activity_prompt(db, activity_id)
     if prompt is None:
         raise HTTPException(404)
-    text = _ai(prompt + claude_data.AI_ACTIVITY_FORMAT)[: claude_data.MAX_REVIEW_CHARS]
+    text = _ai(prompt + claude_data.ai_activity_format())[: claude_data.MAX_REVIEW_CHARS]
     return row(claude_data.save_review(db, activity_id, text, "workers_ai"))
 
 
@@ -89,10 +90,10 @@ def ai_overview_review(days: int = Query(30, ge=7, le=365), kind: ReviewKind = "
     The prompt includes the memory profile and the previous review of this kind; the model's
     updated memory is stored and kept out of the review text.
     """
-    prompt = claude_data.overview_prompt(db, days) + ai_memory.context(db, kind) + claude_data.AI_OVERVIEW_FORMAT + ai_memory.MEMORY_FORMAT
+    prompt = claude_data.overview_prompt(db, days) + ai_memory.context(db, kind) + claude_data.ai_overview_format() + ai_memory.MEMORY_FORMAT + claude_data.ai_language_note()
     text, memory = ai_memory.split(_ai(prompt))
     if not text:
-        raise HTTPException(502, "Workers AI returned only a memory update and no review; try again")
+        raise HTTPException(502, tr("claude.memory_only"))
     review = HealthReview(kind=kind, days=days, model=get_settings().cf_ai_model, source="workers_ai", text=text[: claude_data.MAX_REVIEW_CHARS])
     db.add(review)
     db.commit()

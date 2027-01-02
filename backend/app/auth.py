@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app import avatars, oidc, users
 from app.config import get_settings
 from app.db import open_session, system_session
+from app.i18n import tr
 from app.models import User
 
 log = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ def _serializer(salt: str = "session") -> URLSafeTimedSerializer:
 def require_user(session: str | None = Cookie(default=None)) -> User:
     """The signed-in user, read from the database each time, so disabling a user works at once."""
     if not session:
-        raise HTTPException(status_code=401, detail="Not logged in")
+        raise HTTPException(status_code=401, detail=tr("auth.not_logged_in"))
     try:
         payload = _serializer().loads(session, max_age=get_settings().session_max_age_s)
     except BadSignature:
@@ -56,13 +57,13 @@ def require_user(session: str | None = Cookie(default=None)) -> User:
         user = db.get(User, user_id) if user_id is not None else None
     # "Sign out everywhere" raises the version, which ends every session signed before.
     if user is None or not user.active or payload.get("sv", 0) != user.session_version:
-        raise HTTPException(status_code=401, detail="Session expired")
+        raise HTTPException(status_code=401, detail=tr("auth.session_expired"))
     return user
 
 
 def require_admin(user: User = Depends(require_user)) -> User:
     if user.role != users.ADMIN:
-        raise HTTPException(status_code=403, detail="Only an admin can do this")
+        raise HTTPException(status_code=403, detail=tr("auth.admin_only"))
     return user
 
 
@@ -119,7 +120,7 @@ def _forget_old_failures(now: float) -> None:
 def login(body: Login, request: Request, response: Response):
     """The owner's password login."""
     if not get_settings().password_login_enabled:
-        raise HTTPException(status_code=403, detail="Password sign-in is turned off")
+        raise HTTPException(status_code=403, detail=tr("auth.password_off"))
     username = body.username[:64]
     source = (request.client.host if request.client else "?", username)
     everywhere = ("*", username)
@@ -127,19 +128,19 @@ def login(body: Login, request: Request, response: Response):
     for key in (source, everywhere):
         _failures[key] = [t for t in _failures[key] if now - t < LOCKOUT_S]
     if len(_failures[source]) >= MAX_FAILURES or len(_failures[everywhere]) >= MAX_FAILURES_PER_USERNAME:
-        raise HTTPException(status_code=429, detail="Too many attempts, try again later")
+        raise HTTPException(status_code=429, detail=tr("auth.too_many_attempts"))
     if not _check_password(body.username, body.password):
         if len(_failures) > MAX_TRACKED:
             _forget_old_failures(now)
         _failures[source].append(now)
         _failures[everywhere].append(now)
-        raise HTTPException(status_code=401, detail="Wrong username or password")
+        raise HTTPException(status_code=401, detail=tr("auth.wrong_password"))
     _failures.pop(source, None)
     _failures.pop(everywhere, None)
     with system_session() as db:
         user = users.owner(db)
         if user is None:
-            raise HTTPException(status_code=403, detail="There is no active admin account")
+            raise HTTPException(status_code=403, detail=tr("auth.no_admin"))
         user.last_login_at = func.now()
         db.commit()
     start_session(response, user)

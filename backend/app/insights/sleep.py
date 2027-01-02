@@ -8,6 +8,7 @@ import statistics
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 
+from app.i18n import tr
 from app.models import Activity, DailySummary, Hrv, Sleep
 
 DEEP_MIN_SHARE = 0.13
@@ -59,11 +60,11 @@ def sleep_debt(sleeps: list[Sleep], target_h: float, today: date) -> Insight | N
         return Insight(
             "sleep_debt",
             "warn",
-            f"Sleep debt: {debt_h:.1f} h this week",
-            f"You averaged {avg_h:.1f} h against a {target_h:g} h target. Go to bed about {extra} min earlier for the next week.",
+            tr("sleep.debt.title", debt_h=debt_h),
+            tr("sleep.debt.detail", avg_h=avg_h, target_h=target_h, extra=extra),
             numbers,
         )
-    return Insight("sleep_debt", "good", "Sleep duration on target", f"7-night average {avg_h:.1f} h (target {target_h:g} h).", numbers)
+    return Insight("sleep_debt", "good", tr("sleep.on_target.title"), tr("sleep.on_target.detail", avg_h=avg_h, target_h=target_h), numbers)
 
 
 def consistency(sleeps: list[Sleep], target_h: float, today: date) -> Insight | None:
@@ -88,11 +89,13 @@ def consistency(sleeps: list[Sleep], target_h: float, today: date) -> Insight | 
         return Insight(
             "consistency",
             "warn",
-            "Irregular bedtime",
-            f"Your bedtime varies by ±{bed_sd:.0f} min. Keep a fixed window: lights out {window} for your usual {_fmt_clock(wake_median)} wake-up.",
+            tr("sleep.irregular.title"),
+            tr("sleep.irregular.detail", bed_sd=bed_sd, window=window, wake=_fmt_clock(wake_median)),
             numbers,
         )
-    return Insight("consistency", "info", f"Suggested bedtime {window}", f"Based on your median wake time {_fmt_clock(wake_median)} and a {target_h:g} h target.", numbers)
+    return Insight(
+        "consistency", "info", tr("sleep.bedtime.title", window=window), tr("sleep.bedtime.detail", wake=_fmt_clock(wake_median), target_h=target_h), numbers
+    )
 
 
 def stages(sleeps: list[Sleep], today: date) -> list[Insight]:
@@ -107,8 +110,8 @@ def stages(sleeps: list[Sleep], today: date) -> list[Insight]:
             Insight(
                 "deep_sleep",
                 "warn",
-                f"Low deep sleep ({deep:.0%})",
-                "Deep sleep is below the usual 13–23%. Avoid alcohol and heavy meals within 3 h of bed, and keep the bedroom cool (about 18 °C).",
+                tr("sleep.deep.title", share=deep),
+                tr("sleep.deep.detail"),
                 {"deep_share": round(deep, 3), "nights": len(recent)},
             )
         )
@@ -117,8 +120,8 @@ def stages(sleeps: list[Sleep], today: date) -> list[Insight]:
             Insight(
                 "rem_sleep",
                 "warn",
-                f"Low REM sleep ({rem:.0%})",
-                "REM is below the usual 20–25%. REM is concentrated late in the night, so short or cut-off sleep reduces it first. Protect your wake time and avoid late caffeine.",
+                tr("sleep.rem.title", share=rem),
+                tr("sleep.rem.detail"),
                 {"rem_share": round(rem, 3), "nights": len(recent)},
             )
         )
@@ -139,8 +142,8 @@ def recovery(hrv: list[Hrv], daily: list[DailySummary], today: date) -> list[Ins
             Insight(
                 "hrv_drop",
                 "warn",
-                "HRV below your baseline",
-                f"3-night HRV {hrv_recent:.0f} ms vs 30-day baseline {hrv_base:.0f} ms. Prioritise sleep and keep training easy until it recovers.",
+                tr("sleep.hrv_drop.title"),
+                tr("sleep.hrv_drop.detail", recent=hrv_recent, base=hrv_base),
                 {"hrv_recent": round(hrv_recent, 1), "hrv_baseline": round(hrv_base, 1)},
             )
         )
@@ -150,8 +153,8 @@ def recovery(hrv: list[Hrv], daily: list[DailySummary], today: date) -> list[Ins
             Insight(
                 "rhr_rise",
                 "warn",
-                "Resting heart rate elevated",
-                f"3-day resting HR {rhr_recent:.0f} bpm vs baseline {rhr_base:.0f} bpm. This often follows short sleep, illness, alcohol or heavy training.",
+                tr("sleep.rhr_rise.title"),
+                tr("sleep.rhr_rise.detail", recent=rhr_recent, base=rhr_base),
                 {"rhr_recent": round(rhr_recent, 1), "rhr_baseline": round(rhr_base, 1)},
             )
         )
@@ -178,8 +181,8 @@ def late_workouts(sleeps: list[Sleep], activities: list[Activity], max_hr: float
         return Insight(
             "late_workouts",
             "warn",
-            "Hard evening workouts cost you sleep",
-            f"Nights within 3 h of a hard workout score {diff:.0f} points lower. Finish intense sessions earlier, or keep evening sessions easy.",
+            tr("sleep.late_workouts.title"),
+            tr("sleep.late_workouts.detail", diff=diff),
             numbers,
         )
     return None

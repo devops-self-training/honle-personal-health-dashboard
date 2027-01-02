@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Card } from "../Card";
 import { Chart, axisStyle } from "../Chart";
 import { fmt } from "../../lib/format";
+import { t } from "../../lib/i18n";
 
 type Sample = { t: number; lat: number | null; lon: number | null; speed: number | null; alt: number | null; hr: number | null };
 type Props = { samples: Sample[]; distanceM: number | null; activityType: string; avgSpeedMps: number | null };
@@ -113,24 +114,25 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
   const pad = (axisMax - axisMin) * 0.08 || 0.5;
 
   const seg = (
-    <div className="seg" role="group" aria-label="View">
+    <div className="seg" role="group" aria-label={t("training.pace.view")}>
       <button className={view === "chart" ? "on" : ""} aria-pressed={view === "chart"} onClick={() => setView("chart")}>
-        Chart
+        {t("training.pace.chart")}
       </button>
       <button className={view === "splits" ? "on" : ""} aria-pressed={view === "splits"} onClick={() => setView("splits")} disabled={!splits.length}>
-        Splits
+        {t("training.pace.splits")}
       </button>
     </div>
   );
 
+  const elevationName = t("training.pace.elevation");
   const fastestSplit = Math.max(...splits.map((s) => s.speed), 0);
 
   return (
-    <Card title={usePace ? "Pace" : "Speed"} actions={seg}>
+    <Card title={usePace ? t("training.pace.pace") : t("training.pace.speed")} actions={seg}>
       {view === "chart" ? (
         <Chart
           height={280}
-          label={`${usePace ? "Pace" : "Speed"} over distance${avgSpeed ? `, average ${fmtValue(toValue(avgSpeed))}` : ""}${hasAlt ? ", with elevation behind" : ""}. The Splits view lists each kilometre.`}
+          label={`${usePace ? t("training.pace.labelPace") : t("training.pace.labelSpeed")}${avgSpeed ? t("training.pace.labelAvg", { value: fmtValue(toValue(avgSpeed)) }) : ""}${hasAlt ? t("training.pace.labelElev") : ""}${t("training.pace.labelEnd")}`}
           option={(c) => ({
             grid: { left: 52, right: hasAlt ? 44 : 16, top: 28, bottom: 28 },
             tooltip: {
@@ -143,7 +145,7 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
                 for (const p of list) {
                   const v = p.value[1];
                   if (v == null) continue;
-                  lines.push(p.seriesName === "Elevation" ? `Elevation ${Math.round(v)} m` : `${p.seriesName} ${fmtValue(v)}`);
+                  lines.push(p.seriesName === elevationName ? t("training.pace.elevTooltip", { value: Math.round(v) }) : `${p.seriesName} ${fmtValue(v)}`);
                 }
                 return lines.join("<br/>");
               },
@@ -174,7 +176,7 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
               ...(hasAlt
                 ? [
                     {
-                      name: "Elevation",
+                      name: elevationName,
                       type: "line" as const,
                       yAxisIndex: 1,
                       showSymbol: false,
@@ -188,7 +190,7 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
                   ]
                 : []),
               {
-                name: usePace ? "Pace" : "Speed",
+                name: usePace ? t("training.pace.pace") : t("training.pace.speed"),
                 type: "line",
                 showSymbol: false,
                 z: 3,
@@ -201,7 +203,7 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
                       symbol: "none",
                       silent: true,
                       lineStyle: { color: c.text, type: "dashed", opacity: 0.6 },
-                      label: { color: c.muted, formatter: `avg ${fmtValue(toValue(avgSpeed))}`, position: "insideEndTop" },
+                      label: { color: c.muted, formatter: t("training.pace.avg", { value: fmtValue(toValue(avgSpeed)) }), position: "insideEndTop" },
                       data: [{ yAxis: +toValue(avgSpeed).toFixed(3) }],
                     }
                   : undefined,
@@ -212,11 +214,11 @@ export function PaceChart({ samples, distanceM, activityType, avgSpeedMps }: Pro
       ) : (
         <div className="splits">
           <div className="split-row muted small">
-            <span>Km</span>
-            <span>{usePace ? "Pace" : "Speed"}</span>
+            <span>{t("training.pace.km")}</span>
+            <span>{usePace ? t("training.pace.pace") : t("training.pace.speed")}</span>
             <span />
-            <span className="num">Elev</span>
-            <span className="num">HR</span>
+            <span className="num">{t("training.pace.elev")}</span>
+            <span className="num">{t("training.pace.hr")}</span>
           </div>
           {splits.map((s) => (
             <div key={s.km} className="split-row">
