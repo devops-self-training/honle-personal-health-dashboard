@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import claude_data
@@ -38,12 +39,12 @@ def test_activity_detail_splits_and_zones(db):
     assert detail["readiness_that_day"]["hrv_status"] == "BALANCED"
 
 
-def test_prompt_endpoints(authed, db):
+def test_prompts(db):
     act_id = seed(db)
-    text = authed.get(f"/api/claude/activity/{act_id}").json()["text"]
+    text = claude_data.activity_prompt(db, act_id)
     assert "endurance coach" in text and "Splits per km" in text and "| 1 |" in text
-    assert authed.get("/api/claude/activity/999").status_code == 404
-    ov = authed.get("/api/claude/overview?days=14").json()["text"]
+    assert claude_data.activity_prompt(db, 999) is None
+    ov = claude_data.overview_prompt(db, 14)
     assert "Daily data" in ov and "BALANCED" in ov
 
 
@@ -64,8 +65,8 @@ def test_connector_token(authed):
         assert c.post("/mcp/", **call).status_code == 404
 
 
-def test_prompt_requires_login(client):
-    assert client.get("/api/claude/overview").status_code == 401
+def test_reviews_require_login(client):
+    assert client.get("/api/claude/overview/reviews").status_code == 401
 
 
 def rpc(c, method, params=None, id_=1):
@@ -106,10 +107,10 @@ def test_mcp_connector(db):
 def test_review_endpoints(authed, db):
     act_id = seed(db)
     assert authed.get(f"/api/claude/activity/{act_id}/reviews").json() == []
-    r = authed.post(f"/api/claude/activity/{act_id}/reviews", json={"text": "  Good aerobic run. Slow down km 1.  "})
-    assert r.status_code == 200 and r.json()["text"] == "Good aerobic run. Slow down km 1." and r.json()["source"] == "pasted"
-    assert authed.post(f"/api/claude/activity/{act_id}/reviews", json={"text": "   "}).status_code == 400
-    assert authed.post("/api/claude/activity/999/reviews", json={"text": "x"}).status_code == 404
+    saved = claude_data.save_review(db, act_id, "  Good aerobic run. Slow down km 1.  ", "claude")
+    assert saved.text == "Good aerobic run. Slow down km 1."
+    with pytest.raises(ValueError):
+        claude_data.save_review(db, act_id, "   ", "claude")
     reviews = authed.get(f"/api/claude/activity/{act_id}/reviews").json()
     assert len(reviews) == 1
     assert authed.delete(f"/api/claude/reviews/{reviews[0]['id']}").status_code == 200

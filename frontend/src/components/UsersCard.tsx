@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { fmt } from "../lib/format";
+import { t, type MessageKey } from "../lib/i18n";
 import { useMe, type Me } from "../lib/me";
 import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
 import { Card, State } from "./Card";
 import { Note } from "./Note";
+
+const ROLE: Record<string, MessageKey> = { admin: "settings.role.admin", member: "settings.role.member" };
 
 type User = Pick<Me, "id" | "email" | "name" | "role"> & { active: boolean; created_at: string; last_login_at: string | null };
 
@@ -18,7 +21,7 @@ export function UsersCard() {
 
   async function invite(e: FormEvent) {
     e.preventDefault();
-    const ok = await run(() => api("/api/users", { method: "POST", body: JSON.stringify({ email }) }), `${email.trim()} can now sign in. No email is sent, so tell them yourself.`);
+    const ok = await run(() => api("/api/users", { method: "POST", body: JSON.stringify({ email }) }), t("settings.users.invited", { email: email.trim() }));
     if (ok) setEmail("");
     reload();
   }
@@ -27,17 +30,17 @@ export function UsersCard() {
     run(() => api(`/api/users/${user.id}`, { method: "PATCH", body: JSON.stringify(body) }), done).then(reload);
 
   const remove = (user: User) => {
-    if (!window.confirm(`Delete ${user.email} and all their health data? This cannot be undone.`)) return;
-    run(() => api(`/api/users/${user.id}`, { method: "DELETE" }), `${user.email} deleted.`).then(reload);
+    if (!window.confirm(t("settings.users.confirmDelete", { email: user.email }))) return;
+    void run(() => api(`/api/users/${user.id}`, { method: "DELETE" }), t("settings.users.deleted", { email: user.email })).then(reload);
   };
 
   return (
-    <Card title="Users">
-      <p className="muted small">Only people listed here can sign in. Each person sees only their own data, and admins cannot see the data of others.</p>
+    <Card title={t("settings.users.title")}>
+      <p className="muted small">{t("settings.users.intro")}</p>
       <form className="btn-row" onSubmit={invite}>
-        <input type="email" aria-label="Email to invite" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input type="email" aria-label={t("settings.users.emailAria")} placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <button className="primary" disabled={busy}>
-          Invite
+          {t("settings.users.invite")}
         </button>
       </form>
       <Note message={message} />
@@ -47,10 +50,10 @@ export function UsersCard() {
           <table className="table small">
             <thead>
               <tr>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Last sign-in</th>
-                <th>Actions</th>
+                <th>{t("settings.users.email")}</th>
+                <th>{t("settings.users.role")}</th>
+                <th>{t("settings.users.lastSignIn")}</th>
+                <th>{t("settings.users.actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -59,27 +62,27 @@ export function UsersCard() {
                   <td>
                     {u.email}
                     {u.name && <span className="muted"> · {u.name}</span>}
-                    {!u.active && <span className="muted"> · disabled</span>}
+                    {!u.active && <span className="muted">{t("settings.users.disabled")}</span>}
                   </td>
-                  <td>{u.role}</td>
-                  <td>{u.last_login_at ? fmt.dateTime(u.last_login_at + "Z") : "never"}</td>
+                  <td>{ROLE[u.role] ? t(ROLE[u.role]) : u.role}</td>
+                  <td>{u.last_login_at ? fmt.dateTime(u.last_login_at + "Z") : t("settings.users.never")}</td>
                   <td>
                     {u.id === me.id ? (
-                      <span className="muted">you</span>
+                      <span className="muted">{t("settings.users.you")}</span>
                     ) : (
                       <span className="btn-row">
                         <button
                           className="link"
                           disabled={busy}
-                          onClick={() => change(u, { role: u.role === "admin" ? "member" : "admin" }, `${u.email} is now ${u.role === "admin" ? "a member" : "an admin"}.`)}
+                          onClick={() => change(u, { role: u.role === "admin" ? "member" : "admin" }, t(u.role === "admin" ? "settings.users.nowMember" : "settings.users.nowAdmin", { email: u.email }))}
                         >
-                          {u.role === "admin" ? "Make member" : "Make admin"}
+                          {u.role === "admin" ? t("settings.users.makeMember") : t("settings.users.makeAdmin")}
                         </button>
-                        <button className="link" disabled={busy} onClick={() => change(u, { active: !u.active }, `${u.email} ${u.active ? "disabled" : "enabled"}.`)}>
-                          {u.active ? "Disable" : "Enable"}
+                        <button className="link" disabled={busy} onClick={() => change(u, { active: !u.active }, t(u.active ? "settings.users.wasDisabled" : "settings.users.wasEnabled", { email: u.email }))}>
+                          {u.active ? t("settings.users.disable") : t("settings.users.enable")}
                         </button>
                         <button className="link danger" disabled={busy} onClick={() => remove(u)}>
-                          Delete
+                          {t("settings.users.delete")}
                         </button>
                       </span>
                     )}

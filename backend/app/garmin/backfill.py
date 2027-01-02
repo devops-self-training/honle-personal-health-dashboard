@@ -14,6 +14,7 @@ import httpx
 from app.config import get_settings
 from app.db import open_session
 from app.garmin import oauth
+from app.i18n import tr, use_lang
 from app.models import Job
 
 log = logging.getLogger(__name__)
@@ -34,7 +35,12 @@ def windows(days: int, now: datetime | None = None) -> list[tuple[int, int]]:
     return out
 
 
-def run_backfill(job_id: int, user_id: int, days: int) -> None:
+def run_backfill(job_id: int, user_id: int, days: int, lang: str = "en") -> None:
+    with use_lang(lang):
+        _backfill(job_id, user_id, days)
+
+
+def _backfill(job_id: int, user_id: int, days: int) -> None:
     s = get_settings()
     db = open_session(user_id)
     job = db.get(Job, job_id)
@@ -55,7 +61,7 @@ def run_backfill(job_id: int, user_id: int, days: int) -> None:
                 if resp.status_code not in (200, 202, 409):
                     log.warning("backfill %s %s-%s: %s %s", summary_type, start, end, resp.status_code, resp.text[:200])
                 done += 1
-                job.detail = f"requested {done}/{total} windows; data arrives via webhooks"
+                job.detail = tr("job.backfill_progress", done=done, total=total)
                 db.commit()
                 time.sleep(1)  # Stay well under Garmin rate limits.
         job.status = "done"

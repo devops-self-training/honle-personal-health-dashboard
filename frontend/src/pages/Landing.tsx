@@ -2,76 +2,50 @@ import "@fontsource-variable/bricolage-grotesque/opsz.css";
 import "./landing.css";
 import { useState } from "react";
 import { Link } from "react-router";
+import { LangToggle } from "../components/LangToggle";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { t, type MessageKey } from "../lib/i18n";
 import { useTitle } from "../lib/useTitle";
 import { DayArt, Readout } from "./landing/DayArt";
 import { Glyph } from "./landing/Glyphs";
 
 const REPO = "https://github.com/devops-self-training/honle-personal-health-dashboard";
 
-/** The person behind the project. Edit freely: this is the only place it lives. */
+/** The person behind the project. Edit freely: this is the only place it lives. The text is in the landing locale files. */
 const ABOUT = {
   name: "Howard D. Le",
   initials: "HL",
   github: "https://github.com/akakshuki",
   handle: "akakshuki",
-  text: [
-    "I built Honle Health because I wanted my watch's data somewhere I could look at it my way, and keep it.",
-    "It runs on my home Kubernetes cluster, deployed by Argo CD, and I use it every morning. It is open source, so you can run your own, or send an issue or idea on GitHub.",
-  ],
+  text: ["landing.about.text1", "landing.about.text2"] as MessageKey[],
 };
 
-/** The app's pages, grouped by what part of life they cover. */
-const GROUPS: { name: string; text: string; pages: { name: string; text: string }[] }[] = [
-  {
-    name: "Every day",
-    text: "What today looks like, and how the days add up.",
-    pages: [
-      { name: "Dashboard", text: "Today at a glance: steps, sleep, stress, Body Battery, resting heart rate, HRV and your latest activities." },
-      { name: "Daily health", text: "Steps, calories, intensity minutes, stress, Body Battery and resting heart rate, day by day." },
-      { name: "Calendar", text: "A month of activities, distance, sleep and steps, and the habits you kept." },
-      { name: "Journal", text: "Tag a day and add a note, then see how the night after went." },
-    ],
-  },
-  {
-    name: "Moving",
-    text: "Each workout, and how hard you have been training.",
-    pages: [
-      { name: "Activities", text: "Every run, ride and walk, with pace, heart-rate zones, splits and the route on a map." },
-      { name: "Training", text: "Training load against your usual week, personal records and dated goals." },
-    ],
-  },
-  {
-    name: "Resting and body",
-    text: "How you sleep, and how your body changes over months.",
-    pages: [
-      { name: "Sleep", text: "Each night in detail, with stages, heart rate, trends and recommendations." },
-      { name: "Body and HRV", text: "Weight, body fat, VO₂ max, fitness age and nightly HRV." },
-    ],
-  },
+type PageId = "dashboard" | "daily" | "calendar" | "journal" | "activities" | "training" | "sleep" | "body";
+
+/** The app's pages, grouped by what part of life they cover. Names and text come from `landing.group.*` and `landing.page.*`. */
+const GROUPS: { id: "everyDay" | "moving" | "resting"; pages: PageId[] }[] = [
+  { id: "everyDay", pages: ["dashboard", "daily", "calendar", "journal"] },
+  { id: "moving", pages: ["activities", "training"] },
+  { id: "resting", pages: ["sleep", "body"] },
 ];
 
-const SOURCES: { name: string; status: "now" | "planned"; text: string }[] = [
-  {
-    name: "Garmin",
-    status: "now",
-    text: "Sync with a Garmin Personal API key, upload .fit files or a full Garmin export, or receive pushes from the Garmin Health API.",
-  },
-  { name: "Huawei", status: "planned", text: "Import from Huawei Health is planned. It does not work yet." },
+const SOURCES: { id: "garmin" | "huawei"; name: string; status: "now" | "planned" }[] = [
+  { id: "garmin", name: "Garmin", status: "now" },
+  { id: "huawei", name: "Huawei", status: "planned" },
 ];
 
-const PRIVACY = [
-  "It runs on your server, with Docker Compose or Kubernetes. Nothing goes to a vendor's cloud.",
-  "Each person sees only their own data. An admin cannot read anyone else's.",
-  "Device keys are encrypted at rest.",
-  "Sign in with single sign-on, such as GitHub or Google through Dex, or with a password.",
-  "Nightly backups, with an optional encrypted copy off-site.",
-  "Anyone can delete their account, and their data goes with it.",
+const PRIVACY: MessageKey[] = [
+  "landing.privacy.server",
+  "landing.privacy.isolation",
+  "landing.privacy.encrypted",
+  "landing.privacy.signIn",
+  "landing.privacy.backups",
+  "landing.privacy.delete",
 ];
 
 /** What signed-out visitors see first. */
 export function Landing() {
-  useTitle("Your health data, on your own server");
+  useTitle(t("landing.title"));
   // The run: the most telling moment of the illustrative day.
   const [at, setAt] = useState(18.4);
 
@@ -79,13 +53,14 @@ export function Landing() {
     <div className="landing">
       <header className="lp-bar">
         <span className="lp-mark">Honle Health</span>
-        <nav aria-label="Site">
-          <a href="#pages">Pages</a>
-          <a href="#run">Self-host</a>
-          <a href="#about">About</a>
+        <nav aria-label={t("landing.nav.site")}>
+          <a href="#pages">{t("landing.nav.pages")}</a>
+          <a href="#run">{t("landing.nav.selfHost")}</a>
+          <a href="#about">{t("landing.nav.about")}</a>
+          <LangToggle />
           <ThemeToggle />
           <Link className="lp-button" to="/login">
-            Sign in
+            {t("landing.signIn")}
           </Link>
         </nav>
       </header>
@@ -93,17 +68,14 @@ export function Landing() {
       <section className="lp-hero">
         <div className="lp-wrap lp-hero-grid">
           <div>
-            <h1>Everything your watch measures, on a server you own.</h1>
-            <p className="lp-lead">
-              Activity, heart rate, HRV, stress, sleep, training and your own notes, in one dashboard you host yourself, for you and the people you invite.
-              Works with Garmin today; Huawei is next.
-            </p>
+            <h1>{t("landing.hero.title")}</h1>
+            <p className="lp-lead">{t("landing.hero.lead")}</p>
             <div className="lp-actions">
               <Link className="lp-button lp-primary" to="/login">
-                Sign in
+                {t("landing.signIn")}
               </Link>
               <a className="lp-button" href="#run">
-                Host your own
+                {t("landing.hero.hostOwn")}
               </a>
             </div>
           </div>
@@ -116,21 +88,21 @@ export function Landing() {
 
       <main className="lp-body">
         <section className="lp-wrap lp-section" id="pages" aria-labelledby="pages-title">
-          <h2 id="pages-title">Eight pages, one place</h2>
+          <h2 id="pages-title">{t("landing.pages.title")}</h2>
           <div className="lp-groups">
             {GROUPS.map((g) => (
-              <section key={g.name} className="lp-group" aria-label={g.name}>
+              <section key={g.id} className="lp-group" aria-label={t(`landing.group.${g.id}.name`)}>
                 <div className="lp-group-head">
-                  <h3>{g.name}</h3>
-                  <p>{g.text}</p>
+                  <h3>{t(`landing.group.${g.id}.name`)}</h3>
+                  <p>{t(`landing.group.${g.id}.text`)}</p>
                 </div>
                 <ul className="lp-pages">
                   {g.pages.map((pg) => (
-                    <li key={pg.name}>
-                      <Glyph page={pg.name} />
+                    <li key={pg}>
+                      <Glyph page={pg} />
                       <div>
-                        <h4>{pg.name}</h4>
-                        <p>{pg.text}</p>
+                        <h4>{t(`landing.page.${pg}.name`)}</h4>
+                        <p>{t(`landing.page.${pg}.text`)}</p>
                       </div>
                     </li>
                   ))}
@@ -138,53 +110,55 @@ export function Landing() {
               </section>
             ))}
           </div>
-          <p className="lp-extra">Optional: written reviews through Cloudflare Workers AI, or ask Claude about your data through your own connector.</p>
+          <p className="lp-extra">{t("landing.pages.extra")}</p>
         </section>
 
         <section className="lp-wrap lp-section" aria-labelledby="sources">
-          <h2 id="sources">Where the data comes from</h2>
+          <h2 id="sources">{t("landing.sources.title")}</h2>
           <ul className="lp-sources">
             {SOURCES.map((s) => (
-              <li key={s.name}>
+              <li key={s.id}>
                 <h3>{s.name}</h3>
-                <span className={`lp-status ${s.status}`}>{s.status === "now" ? "Works now" : "Planned"}</span>
-                <p>{s.text}</p>
+                <span className={`lp-status ${s.status}`}>{s.status === "now" ? t("landing.sources.now") : t("landing.sources.planned")}</span>
+                <p>{t(`landing.sources.${s.id}`)}</p>
               </li>
             ))}
           </ul>
         </section>
 
         <section className="lp-wrap lp-section lp-split" aria-labelledby="private">
-          <h2 id="private">Yours, not a vendor's</h2>
+          <h2 id="private">{t("landing.privacy.title")}</h2>
           <ul className="lp-privacy">
             {PRIVACY.map((p) => (
-              <li key={p}>{p}</li>
+              <li key={p}>{t(p)}</li>
             ))}
           </ul>
         </section>
 
         <section className="lp-wrap lp-section lp-split" id="run" aria-labelledby="run-title">
           <div>
-            <h2 id="run-title">Run it yourself</h2>
+            <h2 id="run-title">{t("landing.run.title")}</h2>
             <p className="lp-note">
-              You need a server with Docker and a domain. The <a href={`${REPO}#deploy`}>full guide</a> covers single sign-on, users and Kubernetes.
+              {t("landing.run.noteBefore")}
+              <a href={`${REPO}#deploy`}>{t("landing.run.noteLink")}</a>
+              {t("landing.run.noteAfter")}
             </p>
           </div>
           <ol className="lp-steps">
             <li>
-              <p>Copy the settings file and fill it in.</p>
+              <p>{t("landing.run.step1")}</p>
               <pre>
                 <code>cp .env.example .env</code>
               </pre>
             </li>
             <li>
-              <p>Generate the secrets and paste them into it.</p>
+              <p>{t("landing.run.step2")}</p>
               <pre>
                 <code>docker compose run --rm --no-deps api python -m app.genkeys</code>
               </pre>
             </li>
             <li>
-              <p>Start it, then open your domain.</p>
+              <p>{t("landing.run.step3")}</p>
               <pre>
                 <code>docker compose up -d --build</code>
               </pre>
@@ -198,14 +172,14 @@ export function Landing() {
               {ABOUT.initials}
             </span>
             <div>
-              <h2 id="about-title">About me</h2>
+              <h2 id="about-title">{t("landing.about.title")}</h2>
               <p className="lp-about-name">{ABOUT.name}</p>
-              {ABOUT.text.map((t) => (
-                <p key={t}>{t}</p>
+              {ABOUT.text.map((key) => (
+                <p key={key}>{t(key)}</p>
               ))}
               <p className="lp-about-links">
-                <a href={ABOUT.github}>@{ABOUT.handle} on GitHub</a>
-                <a href={REPO}>The source code</a>
+                <a href={ABOUT.github}>{t("landing.about.github", { handle: ABOUT.handle })}</a>
+                <a href={REPO}>{t("landing.about.source")}</a>
               </p>
             </div>
           </div>
@@ -213,8 +187,8 @@ export function Landing() {
       </main>
 
       <footer className="lp-wrap lp-foot">
-        <p>Honle Health shows patterns in your data. It is not medical advice.</p>
-        <Link to="/login">Sign in</Link>
+        <p>{t("landing.foot.disclaimer")}</p>
+        <Link to="/login">{t("landing.signIn")}</Link>
       </footer>
     </div>
   );

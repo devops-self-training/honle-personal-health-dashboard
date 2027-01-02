@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../lib/api";
+import { t } from "../lib/i18n";
 import { useMe } from "../lib/me";
 import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
@@ -14,20 +15,18 @@ export function AiReviewsCard() {
   if (!error && !ai?.available) return null;
 
   const save = (on: boolean) =>
-    run(() => api("/api/account", { method: "PUT", body: JSON.stringify({ ai_reviews_enabled: on }) }), on ? "AI reviews are on." : "AI reviews are off.").then(reload);
+    run(() => api("/api/account", { method: "PUT", body: JSON.stringify({ ai_reviews_enabled: on }) }), on ? t("settings.ai.on") : t("settings.ai.off")).then(reload);
 
   return (
-    <Card title="AI reviews">
+    <Card title={t("settings.ai.title")}>
       <State error={error} onRetry={reload} />
       {ai && (
         <label className="inline">
           <input type="checkbox" checked={ai.enabled} disabled={busy} onChange={(e) => save(e.target.checked)} />
-          <span>Let me ask Cloudflare Workers AI for reviews</span>
+          <span>{t("settings.ai.consent")}</span>
         </label>
       )}
-      <p className="muted small">
-        When you ask for a review, your activity, sleep and health data for that period is sent to Cloudflare. Nothing is sent until you press a review button.
-      </p>
+      <p className="muted small">{t("settings.ai.intro")}</p>
       <Note message={message} />
     </Card>
   );
@@ -39,27 +38,24 @@ export function AccountCard() {
   const { busy, message, run } = useAction();
 
   async function remove() {
-    if (!window.confirm("Delete your account and all your data? This cannot be undone.")) return;
-    const ok = await run(() => api("/api/account/delete", { method: "POST", body: JSON.stringify({ email }) }), "Account deleted.");
+    if (!window.confirm(t("settings.account.confirmDelete"))) return;
+    const ok = await run(() => api("/api/account/delete", { method: "POST", body: JSON.stringify({ email }) }), t("settings.account.deleted"));
     if (ok) window.dispatchEvent(new Event("auth:logout"));
   }
 
   return (
-    <Card title="Account">
+    <Card title={t("settings.account.title")}>
       <p>
-        Signed in as <b>{me.email}</b>
-        {me.role === "admin" && <span className="muted"> · admin</span>}
+        {t("settings.account.signedInAs")} <b>{me.email}</b>
+        {me.role === "admin" && <span className="muted">{t("settings.account.admin")}</span>}
       </p>
       <details>
-        <summary className="muted small">Delete my account</summary>
-        <p className="small">
-          This permanently deletes your account, Garmin key, activities, health data, journal and reviews. Backups keep a copy until they expire. Type your
-          email to confirm.
-        </p>
+        <summary className="muted small">{t("settings.account.deleteMine")}</summary>
+        <p className="small">{t("settings.account.deleteIntro")}</p>
         <div className="btn-row">
-          <input type="email" aria-label="Your email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+          <input type="email" aria-label={t("settings.account.emailAria")} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
           <button className="danger" disabled={busy || email.trim().toLowerCase() !== me.email} onClick={remove}>
-            Delete account and data
+            {t("settings.account.deleteButton")}
           </button>
         </div>
         <Note message={message} />

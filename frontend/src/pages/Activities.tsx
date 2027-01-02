@@ -4,6 +4,7 @@ import { Card, State } from "../components/Card";
 import { RangePicker } from "../components/RangePicker";
 import { fmt, isoDaysAgo } from "../lib/format";
 import { qs } from "../lib/api";
+import { t } from "../lib/i18n";
 import type { Activity } from "../lib/types";
 import { isRange } from "../lib/ranges";
 import { useApi } from "../lib/useApi";
@@ -23,13 +24,13 @@ export function ActivityTable({ items }: { items: Activity[] }) {
       <table className="table activities" role="table">
         <thead role="rowgroup">
           <tr role="row">
-            <th role="columnheader">Date</th>
-            <th role="columnheader">Activity</th>
-            <th role="columnheader" className="num">Distance</th>
-            <th role="columnheader" className="num">Time</th>
-            <th role="columnheader" className="num">Pace</th>
-            <th role="columnheader" className="num">Avg HR</th>
-            <th role="columnheader" className="num">Ascent</th>
+            <th role="columnheader">{t("training.activities.date")}</th>
+            <th role="columnheader">{t("training.activities.activity")}</th>
+            <th role="columnheader" className="num">{t("training.activities.distance")}</th>
+            <th role="columnheader" className="num">{t("training.activities.time")}</th>
+            <th role="columnheader" className="num">{t("training.activities.pace")}</th>
+            <th role="columnheader" className="num">{t("training.activities.avgHr")}</th>
+            <th role="columnheader" className="num">{t("training.activities.ascent")}</th>
           </tr>
         </thead>
         <tbody role="rowgroup">
@@ -40,11 +41,11 @@ export function ActivityTable({ items }: { items: Activity[] }) {
                 <Link to={`/activities/${a.id}`} state={state} onClick={(e) => e.stopPropagation()}>{a.name || fmt.type(a.activity_type)}</Link>
                 {a.name && <div className="muted small">{fmt.type(a.activity_type)}</div>}
               </td>
-              <td role="cell" className="num" data-label="Distance">{fmt.km(a.distance_m)}</td>
-              <td role="cell" className="num" data-label="Time">{fmt.duration(a.duration_s)}</td>
-              <td role="cell" className="num" data-label="Pace">{fmt.pace(a.pace_min_per_km)}</td>
-              <td role="cell" className="num" data-label="Avg HR">{fmt.int(a.avg_hr)}</td>
-              <td role="cell" className="num" data-label="Ascent">{a.elevation_gain_m != null ? `${fmt.int(a.elevation_gain_m)} m` : "–"}</td>
+              <td role="cell" className="num" data-label={t("training.activities.distance")}>{fmt.km(a.distance_m)}</td>
+              <td role="cell" className="num" data-label={t("training.activities.time")}>{fmt.duration(a.duration_s)}</td>
+              <td role="cell" className="num" data-label={t("training.activities.pace")}>{fmt.pace(a.pace_min_per_km)}</td>
+              <td role="cell" className="num" data-label={t("training.activities.avgHr")}>{fmt.int(a.avg_hr)}</td>
+              <td role="cell" className="num" data-label={t("training.activities.ascent")}>{a.elevation_gain_m != null ? `${fmt.int(a.elevation_gain_m)} m` : "–"}</td>
             </tr>
           ))}
         </tbody>
@@ -54,7 +55,7 @@ export function ActivityTable({ items }: { items: Activity[] }) {
 }
 
 export function Activities() {
-  useTitle("Activities");
+  useTitle(t("training.activities.title"));
   const { params, update, int } = useQuery();
   const days = int("days", 365, isRange());
   const type = params.get("type") ?? "";
@@ -76,13 +77,13 @@ export function Activities() {
   return (
     <>
       <div className="page-head">
-        <h1>Activities</h1>
+        <h1>{t("training.activities.title")}</h1>
         <div className="controls">
-          <select value={type} onChange={(e) => update({ type: e.target.value, page: null })} aria-label="Activity type">
-            <option value="">All types</option>
-            {data?.types.map((t) => (
-              <option key={t} value={t}>
-                {fmt.type(t)}
+          <select value={type} onChange={(e) => update({ type: e.target.value, page: null })} aria-label={t("training.activities.type")}>
+            <option value="">{t("training.activities.allTypes")}</option>
+            {data?.types.map((ty) => (
+              <option key={ty} value={ty}>
+                {fmt.type(ty)}
               </option>
             ))}
           </select>
@@ -95,13 +96,13 @@ export function Activities() {
         {pages > 1 && (
           <div className="pager">
             <button disabled={page === 0} onClick={() => update({ page: page > 1 ? page : null })}>
-              Previous
+              {t("training.activities.previous")}
             </button>
             <span className="muted">
-              Page {page + 1} of {pages} · {data?.total} activities
+              {t("training.activities.page", { page: page + 1, pages, total: data?.total ?? 0 })}
             </span>
             <button disabled={page + 1 >= pages} onClick={() => update({ page: page + 2 })}>
-              Next
+              {t("training.activities.next")}
             </button>
           </div>
         )}

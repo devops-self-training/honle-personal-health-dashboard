@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import avatars, users
 from app.auth import COOKIE, get_system_db, require_admin, require_user
 from app.db import system_session
+from app.i18n import tr
 from app.models import User, UserIdentity
 
 router = APIRouter(prefix="/api")
@@ -51,7 +52,7 @@ def list_users(db: Session = Depends(get_system_db)):
     return [_public(u) for u in db.query(User).order_by(User.id)]
 
 
-@router.post("/users")
+@router.post("/users", responses={409: {"description": "Already invited"}})
 def invite(body: InviteIn, db: Session = Depends(get_system_db)):
     """Allow this email to sign in. No message is sent."""
     user = User(email=users.normalize_email(body.email), role=body.role)
@@ -59,7 +60,7 @@ def invite(body: InviteIn, db: Session = Depends(get_system_db)):
     try:
         db.commit()
     except IntegrityError:
-        raise HTTPException(409, "This email is already invited") from None
+        raise HTTPException(409, tr("users.already_invited")) from None
     db.refresh(user)
     return _public(user)
 
@@ -77,11 +78,11 @@ def change_user(user_id: int, body: UserIn, db: Session = Depends(get_system_db)
     return _public(user)
 
 
-@router.delete("/users/{user_id}")
+@router.delete("/users/{user_id}", responses={400: {"description": "Admins cannot delete themselves here"}})
 def delete_user(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_system_db)):
     """Delete the account and all its data."""
     if user_id == admin.id:
-        raise HTTPException(400, "Delete your own account from the Account section")
+        raise HTTPException(400, tr("users.delete_self"))
     db.delete(_find(db, user_id))
     db.commit()
     return {"ok": True}
@@ -134,11 +135,11 @@ class DeleteAccountIn(BaseModel):
     email: str
 
 
-@router.post("/account/delete")
+@router.post("/account/delete", responses={400: {"description": "The email address does not match"}})
 def delete_account(body: DeleteAccountIn, response: Response, me: User = Depends(require_user)):
     """Delete your own account and all its data. The email confirms that it is on purpose."""
     if users.normalize_email(body.email) != me.email:
-        raise HTTPException(400, "The email does not match your account")
+        raise HTTPException(400, tr("users.email_mismatch"))
     with system_session() as db:
         user = _find(db, me.id)
         _keep_an_admin(db, user)

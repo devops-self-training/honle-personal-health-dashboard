@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../lib/api";
 import { fmt } from "../lib/format";
+import { t } from "../lib/i18n";
 import { useAi } from "../lib/useAi";
 import { useApi } from "../lib/useApi";
 import { Markdown } from "./Markdown";
@@ -39,29 +40,29 @@ function MemoryProfile({ kind, version }: { kind: Kind; version: number }) {
     }
   }
 
-  const save = () => send({ method: "PUT", body: JSON.stringify({ notes: notesValue, memory: memoryValue }) }, "Saved.");
+  const save = () => send({ method: "PUT", body: JSON.stringify({ notes: notesValue, memory: memoryValue }) }, t("dashboard.review.saved"));
   const forget = () => {
-    if (window.confirm("Forget your notes and the AI memory for these reviews? Saved reviews are kept.")) send({ method: "DELETE" }, "Memory cleared.");
+    if (window.confirm(t("dashboard.review.forgetConfirm"))) void send({ method: "DELETE" }, t("dashboard.review.memoryCleared"));
   };
 
   return (
     <details className="review-history memory-profile">
-      <summary className="muted small">Memory profile{data.memory ? "" : " (empty)"}</summary>
-      <p className="muted small">The next review gets these notes, this memory and the latest review, so it can compare with earlier advice.</p>
+      <summary className="muted small">{data.memory ? t("dashboard.review.memoryProfile") : t("dashboard.review.memoryProfileEmpty")}</summary>
+      <p className="muted small">{t("dashboard.review.memoryIntro")}</p>
       <label>
-        <span className="small">Your notes (goals, habits, anything the AI should know)</span>
-        <textarea rows={3} maxLength={2000} value={notesValue} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. I work night shifts on Mondays; goal: 7.5 h sleep." />
+        <span className="small">{t("dashboard.review.notesLabel")}</span>
+        <textarea rows={3} maxLength={2000} value={notesValue} onChange={(e) => setNotes(e.target.value)} placeholder={t("dashboard.review.notesPlaceholder")} />
       </label>
       <label>
-        <span className="small">AI memory (updated after each review{data.updated_at ? `, last ${fmt.dateTime(data.updated_at + "Z")}` : ""})</span>
-        <textarea rows={6} maxLength={2000} value={memoryValue} onChange={(e) => setMemory(e.target.value)} placeholder="Filled in after the first review." />
+        <span className="small">{data.updated_at ? t("dashboard.review.memoryLabelLast", { date: fmt.dateTime(data.updated_at + "Z") }) : t("dashboard.review.memoryLabel")}</span>
+        <textarea rows={6} maxLength={2000} value={memoryValue} onChange={(e) => setMemory(e.target.value)} placeholder={t("dashboard.review.memoryPlaceholder")} />
       </label>
       <div className="btn-row">
         <button disabled={busy || !dirty} onClick={save}>
-          Save
+          {t("dashboard.review.save")}
         </button>
         <button className="link danger small" disabled={busy || (!data.notes && !data.memory)} onClick={forget}>
-          Forget
+          {t("dashboard.review.forget")}
         </button>
         {msg && <span className="muted small">{msg}</span>}
       </div>
@@ -70,7 +71,7 @@ function MemoryProfile({ kind, version }: { kind: Kind; version: number }) {
 }
 
 /** Workers AI review of health, sleep and training for the selected range, with saved earlier reviews. */
-export function AiHealthReview({ days, kind = "health", title = "Health review (Workers AI)" }: { days: number; kind?: Kind; title?: string }) {
+export function AiHealthReview({ days, kind = "health", title = t("dashboard.review.healthTitle") }: Readonly<{ days: number; kind?: Kind; title?: string }>) {
   const ai = useAi();
   const { data: reviews, error, reload } = useApi<Review[]>(`/api/claude/overview/reviews?kind=${kind}`);
   const [busy, setBusy] = useState(false);
@@ -96,7 +97,7 @@ export function AiHealthReview({ days, kind = "health", title = "Health review (
   }
 
   async function remove(id: number) {
-    if (!window.confirm("Delete this review?")) return;
+    if (!window.confirm(t("dashboard.review.deleteConfirm"))) return;
     await api(`/api/claude/overview/reviews/${id}`, { method: "DELETE" }).catch((e: Error) => setErr(e.message));
     reload();
   }
@@ -104,9 +105,9 @@ export function AiHealthReview({ days, kind = "health", title = "Health review (
   const view = (r: Review) => (
     <article key={r.id} className="review">
       <header className="muted small">
-        {fmt.dateTime(r.created_at + "Z")} · last {r.days} days{r.model ? ` · ${r.model}` : ""} · not medical advice
+        {[fmt.dateTime(r.created_at + "Z"), t("dashboard.review.lastDays", { days: r.days }), r.model, t("dashboard.review.notAdvice")].filter(Boolean).join(" · ")}
         <button className="link danger small" onClick={() => remove(r.id)}>
-          Delete
+          {t("dashboard.review.delete")}
         </button>
       </header>
       <div className="review-text">
@@ -115,13 +116,16 @@ export function AiHealthReview({ days, kind = "health", title = "Health review (
     </article>
   );
 
+  let runLabel = t(latest ? "dashboard.review.again" : "dashboard.review.run", { days: reviewDays });
+  if (busy) runLabel = t("dashboard.review.reviewing", { model: ai.model ?? "" });
+
   return (
     <Card title={title}>
       <State error={error} onRetry={reload} />
       {latest && view(latest)}
       {older.length > 0 && (
         <details className="review-history">
-          <summary className="muted small">Earlier reviews ({older.length})</summary>
+          <summary className="muted small">{t("dashboard.review.earlier", { n: older.length })}</summary>
           {older.map(view)}
         </details>
       )}
@@ -129,9 +133,9 @@ export function AiHealthReview({ days, kind = "health", title = "Health review (
       {ai.enabled && (
         <div className="btn-row">
           <button className="primary" disabled={busy} onClick={run}>
-            {busy ? `Reviewing with ${ai.model}…` : latest ? `Review last ${reviewDays} days again` : `Review last ${reviewDays} days`}
+            {runLabel}
           </button>
-          {busy && <span className="muted small">This can take up to a minute.</span>}
+          {busy && <span className="muted small">{t("dashboard.review.slow")}</span>}
           {err && <span className="state error small" role="alert">{err}</span>}
         </div>
       )}

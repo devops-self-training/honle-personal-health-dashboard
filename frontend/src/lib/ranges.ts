@@ -1,14 +1,27 @@
+import { t, type MessageKey } from "./i18n";
+
 export type Range = { label: string; name: string; days: number };
 
-const WEEK: Range = { label: "7d", name: "7 days", days: 7 };
-const MONTH: Range = { label: "30d", name: "30 days", days: 30 };
-const QUARTER: Range = { label: "90d", name: "90 days", days: 90 };
-const YEAR: Range = { label: "1y", name: "1 year", days: 365 };
+/** Label and name are getters, so they are read in the current language each time they render. */
+const range = (key: "7d" | "30d" | "90d" | "1y" | "2y" | "all", days: number): Range => ({
+  get label() {
+    return t(`training.range.${key}` as MessageKey);
+  },
+  get name() {
+    return t(`training.range.${key}Name` as MessageKey);
+  },
+  days,
+});
 
-export const RANGES: Range[] = [WEEK, MONTH, QUARTER, YEAR, { label: "All", name: "All data", days: 3650 }];
+const WEEK = range("7d", 7);
+const MONTH = range("30d", 30);
+const QUARTER = range("90d", 90);
+const YEAR = range("1y", 365);
+
+export const RANGES: Range[] = [WEEK, MONTH, QUARTER, YEAR, range("all", 3650)];
 
 /** The dashboard API returns at most two years. */
-export const DASHBOARD_RANGES: Range[] = [WEEK, MONTH, QUARTER, YEAR, { label: "2y", name: "2 years", days: 730 }];
+export const DASHBOARD_RANGES: Range[] = [WEEK, MONTH, QUARTER, YEAR, range("2y", 730)];
 
 export const isRange =
   (ranges: Range[] = RANGES) =>

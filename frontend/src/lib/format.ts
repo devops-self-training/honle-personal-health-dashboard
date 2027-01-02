@@ -1,14 +1,31 @@
+import { lang, locale, t } from "./i18n";
+
+/** Garmin activity types with a translation. Others show their Garmin name. */
+const TYPES = [
+  "running", "trail_running", "treadmill_running", "track_running", "walking", "hiking", "cycling", "road_biking", "mountain_biking", "indoor_cycling",
+  "lap_swimming", "open_water_swimming", "strength_training", "indoor_cardio", "yoga", "other",
+] as const;
+type Type = (typeof TYPES)[number];
+
+/** A number with a fixed count of decimals. Vietnamese writes 6,5 where English writes 6.5. */
+function decimal(v: number, digits: number): string {
+  return lang() === "vi" ? v.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }) : v.toFixed(digits);
+}
+
 export const fmt = {
-  int: (v?: number | null) => (v == null ? "–" : Math.round(v).toLocaleString()),
-  num: (v?: number | null, digits = 1) => (v == null ? "–" : v.toFixed(digits)),
-  km: (m?: number | null) => (m == null ? "–" : `${(m / 1000).toFixed(m >= 100000 ? 0 : 1)} km`),
+  int: (v?: number | null) => (v == null ? "–" : Math.round(v).toLocaleString(locale())),
+  num: (v?: number | null, digits = 1) => (v == null ? "–" : decimal(v, digits)),
+  km: (m?: number | null) => {
+    if (m == null) return "–";
+    return `${decimal(m / 1000, m >= 100000 ? 0 : 1)} km`;
+  },
   duration: (s?: number | null) => {
     if (s == null) return "–";
     // Round before splitting, so 59.8 minutes becomes 1h 00m and not 60m.
     const total = Math.round(s / 60);
     const h = Math.floor(total / 60);
     const m = total % 60;
-    return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+    return h ? t("unit.hoursMinutes", { h, m: String(m).padStart(2, "0") }) : t("unit.onlyMinutes", { m });
   },
   pace: (minPerKm?: number | null) => {
     if (!minPerKm || !isFinite(minPerKm)) return "–";
@@ -22,11 +39,19 @@ export const fmt = {
     const [h, m, sec] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, String(total % 60).padStart(2, "0")];
     return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
   },
-  date: (d?: string | null) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "–"),
+  date: (d?: string | null) => {
+    if (!d) return "–";
+    const time = d.length === 10 ? d + "T00:00:00" : d;
+    return new Date(time).toLocaleDateString(locale(), { month: "short", day: "numeric", year: "numeric" });
+  },
   dateTime: (d?: string | null) =>
-    d ? new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–",
-  clock: (d?: string | null) => (d ? new Date(d).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "–"),
-  type: (t?: string | null) => (t ? t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "–"),
+    d ? new Date(d).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–",
+  clock: (d?: string | null) => (d ? new Date(d).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : "–"),
+  type: (type?: string | null) => {
+    if (!type) return "–";
+    if (TYPES.includes(type as Type)) return t(`activityType.${type as Type}`);
+    return type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  },
 };
 
 /** Local calendar date, not UTC: the API stores days in local time. */

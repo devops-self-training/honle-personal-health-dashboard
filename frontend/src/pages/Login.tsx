@@ -1,14 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { State } from "../components/Card";
+import { LangToggle } from "../components/LangToggle";
 import { api } from "../lib/api";
+import { t, type MessageKey } from "../lib/i18n";
 import { useApi } from "../lib/useApi";
 import { useTitle } from "../lib/useTitle";
 
-const SSO_ERRORS: Record<string, string> = {
-  not_invited: "This account has no access. Ask the admin to invite your email address, and check that it is verified.",
-  expired: "The sign-in took too long. Try again.",
-  cancelled: "The sign-in was cancelled.",
-  unavailable: "The sign-in service cannot be reached. Try again later.",
+const SSO_ERRORS: Record<string, MessageKey> = {
+  not_invited: "landing.login.error.notInvited",
+  expired: "landing.login.error.expired",
+  cancelled: "landing.login.error.cancelled",
+  unavailable: "landing.login.error.unavailable",
 };
 
 /** Reason from the single sign-on redirect, taken out of the address bar so a reload does not repeat it. */
@@ -16,11 +18,11 @@ function takeSsoError(): string | null {
   const reason = new URLSearchParams(window.location.search).get("login_error");
   if (!reason) return null;
   window.history.replaceState(null, "", window.location.pathname);
-  return SSO_ERRORS[reason] ?? "The sign-in failed. Try again.";
+  return t(SSO_ERRORS[reason] ?? "landing.login.error.failed");
 }
 
 export function Login({ onLogin }: { onLogin: () => void }) {
-  useTitle("Sign in");
+  useTitle(t("landing.login.title"));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +52,10 @@ export function Login({ onLogin }: { onLogin: () => void }) {
   return (
     <main className="login">
       <div className="card login-card">
-        <h1>Honle Health</h1>
+        <div className="login-head">
+          <h1>Honle Health</h1>
+          <LangToggle />
+        </div>
         <State error={methods.error} loading={!methods.data && !methods.error} onRetry={methods.reload} />
         {ssoError && (
           <p className="state error" role="alert">
@@ -59,18 +64,18 @@ export function Login({ onLogin }: { onLogin: () => void }) {
         )}
         {methods.data?.sso && (
           <button className="primary" onClick={() => window.location.assign("/api/auth/login/sso")}>
-            Sign in with SSO
+            {t("landing.login.sso")}
           </button>
         )}
         {methods.data?.password && (
           <form className="login-form" onSubmit={submit}>
-            {methods.data.sso && <p className="muted small">Or use the admin password:</p>}
+            {methods.data.sso && <p className="muted small">{t("landing.login.orPassword")}</p>}
             <label>
-              Username
+              {t("landing.login.username")}
               <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
             </label>
             <label>
-              Password
+              {t("landing.login.password")}
               <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
             </label>
             {error && (
@@ -79,7 +84,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
               </p>
             )}
             <button className={methods.data.sso ? undefined : "primary"} disabled={busy}>
-              {busy ? "Signing in…" : "Sign in"}
+              {busy ? t("landing.login.signingIn") : t("landing.login.title")}
             </button>
           </form>
         )}

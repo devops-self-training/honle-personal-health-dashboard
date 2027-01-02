@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.i18n import tr
 from app.models import User, UserIdentity
 from app.oidc import Identity
 
@@ -65,7 +66,7 @@ def require_other_admin(db: Session, user: User) -> None:
     """Raise if removing this user's admin rights would leave nobody to manage users."""
     others = db.query(func.count(User.id)).filter(User.role == ADMIN, User.active.is_(True), User.id != user.id).scalar()
     if user.role == ADMIN and not others:
-        raise LastAdmin("This is the last admin. Make someone else an admin first.")
+        raise LastAdmin(tr("users.last_admin"))
 
 
 # --- connector token: only its hash is stored ---

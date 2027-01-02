@@ -1,5 +1,6 @@
 import type { EChartsOption } from "echarts";
 import { fmt } from "../../lib/format";
+import { t } from "../../lib/i18n";
 import { Chart, axisStyle, describe } from "../Chart";
 
 type Series = { name: string; key: string; type?: "line" | "bar"; yAxis?: number; area?: boolean };
@@ -51,7 +52,7 @@ export function TrendLine<T extends Record<string, unknown>>({
   return (
     <Chart
       height={height}
-      label={`Trend chart. ${series.map((s) => describe(s.name, rows.map((r) => r[s.key] as number | null), format)).join(". ")}.`}
+      label={t("training.trend.label", { series: series.map((s) => describe(s.name, rows.map((r) => r[s.key] as number | null), format)).join(". ") })}
       option={(c) => ({
         ...(format && {
           tooltip: {
@@ -61,7 +62,7 @@ export function TrendLine<T extends Record<string, unknown>>({
               const points = (params as { marker: string; seriesName: string; value: [string, number | null] }[]).filter((p) => p.value[1] != null);
               if (!points.length) return "";
               const day = fmt.date(points[0].value[0]);
-              return [stepDays === 7 ? `Week from ${day}` : day, ...points.map((p) => `${p.marker}${p.seriesName}: <b>${format(p.value[1]!)}</b>`)].join("<br/>");
+              return [stepDays === 7 ? t("training.trend.weekFrom", { day }) : day, ...points.map((p) => `${p.marker}${p.seriesName}: <b>${format(p.value[1]!)}</b>`)].join("<br/>");
             },
           },
         }),

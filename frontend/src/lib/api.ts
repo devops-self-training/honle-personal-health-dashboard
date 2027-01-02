@@ -1,3 +1,5 @@
+import { lang, t } from "./i18n";
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -5,24 +7,26 @@ export class ApiError extends Error {
 }
 
 export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = {};
+  // The server writes insight and error text in this language.
+  // The offset (minutes east of UTC) tells it which day is today here. Read each time: it changes with travel and daylight saving.
+  const headers: Record<string, string> = { "Accept-Language": lang(), "X-UTC-Offset": String(-new Date().getTimezoneOffset()) };
   if (init.body && !(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
     res = await fetch(path, { credentials: "same-origin", ...init, headers: { ...headers, ...init.headers } });
   } catch {
     // Status 0: no answer at all.
-    throw new ApiError(0, "The server cannot be reached. Check your connection.");
+    throw new ApiError(0, t("api.unreachable"));
   }
   if (res.status === 401 && !path.startsWith("/api/auth")) {
     window.dispatchEvent(new Event("auth:logout"));
   }
   if (!res.ok) {
-    let detail = res.status >= 500 ? `The server had a problem (error ${res.status}).` : res.statusText;
+    let detail = res.status >= 500 ? t("api.serverError", { status: res.status }) : res.statusText;
     try {
       const sent = (await res.json()).detail;
       // Validation errors come as a list. A 500 says nothing useful, so keep the text above.
-      if (Array.isArray(sent)) detail = sent.map((d) => d.msg ?? "Invalid value").join(". ");
+      if (Array.isArray(sent)) detail = sent.map((d) => d.msg ?? t("api.invalidValue")).join(". ");
       else if (sent && res.status !== 500) detail = sent;
     } catch {
       /* not JSON */

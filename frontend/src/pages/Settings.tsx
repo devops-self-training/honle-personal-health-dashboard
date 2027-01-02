@@ -5,6 +5,7 @@ import { Note, type Message } from "../components/Note";
 import { AiReviewsCard } from "../components/AccountCards";
 import { UsersCard } from "../components/UsersCard";
 import { api } from "../lib/api";
+import { t, type MessageKey } from "../lib/i18n";
 import { fmt } from "../lib/format";
 import type { Job } from "../lib/types";
 import { useMe } from "../lib/me";
@@ -22,16 +23,31 @@ type GarminStatus = {
   portal: { redirect_uri: string; webhooks: Record<string, string>; payload_counts: Record<string, number>; payload_errors: number } | null;
 };
 
-const SETTING_LABELS: Record<string, [string, string]> = {
-  sleep_target_h: ["Sleep target", "hours"],
-  max_hr: ["Max heart rate", "bpm"],
-  resting_hr: ["Resting heart rate", "bpm"],
-  backfill_days: ["Garmin backfill history", "days"],
-  steps_goal: ["Daily steps goal", "steps"],
-  week_intensity_goal_min: ["Weekly intensity goal", "minutes"],
-  run_goal_km: ["Run distance goal", "km"],
-  week_goal_km: ["Weekly distance goal", "km"],
+// Label key and unit; the unit is a function so it is read in the current language at render time.
+const SETTING_LABELS: Record<string, [MessageKey, () => string]> = {
+  sleep_target_h: ["settings.pref.sleep_target_h", () => t("settings.unit.hours")],
+  max_hr: ["settings.pref.max_hr", () => "bpm"],
+  resting_hr: ["settings.pref.resting_hr", () => "bpm"],
+  backfill_days: ["settings.pref.backfill_days", () => t("settings.unit.days")],
+  steps_goal: ["settings.pref.steps_goal", () => t("settings.unit.steps")],
+  week_intensity_goal_min: ["settings.pref.week_intensity_goal_min", () => t("settings.unit.minutes")],
+  run_goal_km: ["settings.pref.run_goal_km", () => "km"],
+  week_goal_km: ["settings.pref.week_goal_km", () => "km"],
 };
+
+const JOB_STATUS: Record<string, MessageKey> = {
+  queued: "settings.job.status.queued",
+  running: "settings.job.status.running",
+  done: "settings.job.status.done",
+  failed: "settings.job.status.failed",
+};
+const JOB_KIND: Record<string, MessageKey> = {
+  sync: "settings.job.kind.sync",
+  import: "settings.job.kind.import",
+  backfill: "settings.job.kind.backfill",
+};
+const jobStatus = (s: string) => (JOB_STATUS[s] ? t(JOB_STATUS[s]) : s);
+const jobKind = (k: string) => (JOB_KIND[k] ? t(JOB_KIND[k]) : k);
 
 function SyncProgress({ poke }: { poke: number }) {
   const { data, reload } = useApi<Job[]>("/api/jobs");
@@ -55,7 +71,7 @@ function SyncProgress({ poke }: { poke: number }) {
         <span className={job.status} style={{ width: `${pct}%` }} />
       </div>
       <div className="small">
-        <b className={`status ${job.status}`}>{active ? `${Math.round(pct)}%` : job.status}</b> <span className="muted">{job.detail}</span>
+        <b className={`status ${job.status}`}>{active ? `${Math.round(pct)}%` : jobStatus(job.status)}</b> <span className="muted">{job.detail}</span>
       </div>
     </div>
   );
@@ -87,34 +103,31 @@ function PersonalApiCard() {
     run(async () => {
       await api("/api/personal/key", { method: "PUT", body: JSON.stringify({ api_key: key.trim() }) });
       setKey("");
-    }, "Key verified with Garmin and saved.");
+    }, t("settings.personal.saved"));
   const remove = () => {
-    if (window.confirm("Remove the saved Garmin API key? Stored data stays.")) run(() => api("/api/personal/key", { method: "DELETE" }), "Key removed.");
+    if (window.confirm(t("settings.personal.confirmRemove"))) void run(() => api("/api/personal/key", { method: "DELETE" }), t("settings.personal.removed"));
   };
   const sync = () =>
     run(
       () => api("/api/personal/sync", { method: "POST", body: JSON.stringify({ days: days ? +days : null }) }),
-      "Sync started.",
+      t("settings.personal.syncStarted"),
     ).then(() => setPoke((n) => n + 1));
 
   return (
-    <Card title="Garmin Personal API key">
-      <p className="muted small">
-        Create a key in Garmin Connect on the web (Personal API settings) and paste it here. It is checked with Garmin, then stored encrypted and
-        never shown again. Read-only access.
-      </p>
+    <Card title={t("settings.personal.title")}>
+      <p className="muted small">{t("settings.personal.intro")}</p>
       <State error={error} loading={!s && !error} onRetry={reload} />
       {s && (
         <p>
-          Status: <b>{s.has_key ? "Key saved" : "No key"}</b>
-          {s.last_sync && <span className="muted"> · last sync {fmt.date(s.last_sync)}</span>}
+          {t("settings.status")} <b>{s.has_key ? t("settings.personal.keySaved") : t("settings.personal.noKey")}</b>
+          {s.last_sync && <span className="muted">{t("settings.personal.lastSync", { date: fmt.date(s.last_sync) })}</span>}
         </p>
       )}
       <div className="btn-row">
         <input
           className="key-input"
           type="password"
-          aria-label="Garmin Personal API key"
+          aria-label={t("settings.personal.keyAria")}
           placeholder="GCDC_..."
           value={key}
           onChange={(e) => setKey(e.target.value)}
@@ -122,22 +135,22 @@ function PersonalApiCard() {
           spellCheck={false}
         />
         <button className="primary" disabled={busy || key.trim().length < 10} onClick={save}>
-          {s?.has_key ? "Replace key" : "Save key"}
+          {s?.has_key ? t("settings.personal.replace") : t("settings.personal.save")}
         </button>
         {s?.has_key && (
           <button className="danger" disabled={busy} onClick={remove}>
-            Remove key
+            {t("settings.personal.remove")}
           </button>
         )}
       </div>
       {s?.has_key && (
         <div className="btn-row">
           <button className="primary" disabled={busy} onClick={sync}>
-            Sync now
+            {t("settings.personal.syncNow")}
           </button>
           <label className="inline">
-            Days back
-            <input type="number" min={1} max={3650} placeholder={s.last_sync ? "since last" : "30"} value={days} onChange={(e) => setDays(e.target.value)} />
+            {t("settings.personal.daysBack")}
+            <input type="number" min={1} max={3650} placeholder={s.last_sync ? t("settings.personal.sinceLast") : "30"} value={days} onChange={(e) => setDays(e.target.value)} />
           </label>
         </div>
       )}
@@ -153,16 +166,16 @@ function PortalSetup({ portal }: { portal: NonNullable<GarminStatus["portal"]> }
   const webhooks = Object.entries(portal.webhooks);
   return (
     <>
-      {counts.length > 0 && <p className="muted small">Received for all users: {counts.map(([k, v]) => `${k} ${v}`).join(" · ")}</p>}
+      {counts.length > 0 && <p className="muted small">{t("settings.portal.received", { counts: counts.map(([k, v]) => `${k} ${v}`).join(" · ") })}</p>}
       <button className="link" onClick={() => setOpen(!open)}>
-        {open ? "Hide" : "Show"} Garmin portal setup values
+        {open ? t("settings.portal.hide") : t("settings.portal.show")}
       </button>
       {open && (
         <div className="hooks">
           <p className="small">
-            Redirect URL: <code>{portal.redirect_uri}</code>
+            {t("settings.portal.redirect")} <code>{portal.redirect_uri}</code>
           </p>
-          <p className="small">Push endpoint URLs (keep them private, they contain your webhook secret):</p>
+          <p className="small">{t("settings.portal.pushUrls")}</p>
           <ul className="small">
             {webhooks.map(([k, v]) => (
               <li key={k}>
@@ -170,7 +183,7 @@ function PortalSetup({ portal }: { portal: NonNullable<GarminStatus["portal"]> }
               </li>
             ))}
           </ul>
-          {!webhooks.length && <p className="state error">WEBHOOK_SECRET is not set in .env.</p>}
+          {!webhooks.length && <p className="state error">{t("settings.portal.noSecret")}</p>}
         </div>
       )}
     </>
@@ -188,7 +201,7 @@ function GarminCard() {
     try {
       const r = await api<{ url?: string; queued?: number }>(path, { method: "POST" });
       if (r.url) window.location.href = r.url;
-      else setMsg({ text: r.queued != null ? `Queued ${r.queued} payloads` : "Done" });
+      else setMsg({ text: r.queued != null ? t("settings.garmin.queued", { n: r.queued }) : t("settings.garmin.done") });
       reload();
     } catch (e) {
       setMsg({ text: (e as Error).message, error: true });
@@ -197,27 +210,27 @@ function GarminCard() {
 
   const flash = params.get("garmin");
   return (
-    <Card title="Garmin Connect API (official, needs developer approval)">
-      {flash === "connected" && <p className="state ok">Garmin account connected. Start a backfill to load history.</p>}
-      {flash === "error" && <p className="state error">Garmin connection failed ({params.get("reason")}).</p>}
+    <Card title={t("settings.garmin.title")}>
+      {flash === "connected" && <p className="state ok">{t("settings.garmin.connected")}</p>}
+      {flash === "error" && <p className="state error">{t("settings.garmin.failed", { reason: params.get("reason") ?? "" })}</p>}
       <State error={error} loading={!s && !error} onRetry={reload} />
       {s && (
         <>
           <p>
-            Status: <b>{s.connected ? `Connected (user ${s.garmin_user_id})` : "Not connected"}</b>
-            {!s.configured && <span className="muted"> · {s.portal ? "Set GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET in .env first." : "Not available on this server yet."}</span>}
+            {t("settings.status")} <b>{s.connected ? t("settings.garmin.statusConnected", { id: s.garmin_user_id ?? "" }) : t("settings.garmin.statusNotConnected")}</b>
+            {!s.configured && <span className="muted"> · {s.portal ? t("settings.garmin.setEnv") : t("settings.garmin.unavailable")}</span>}
           </p>
           <div className="btn-row">
             {!s.connected && (
               <button className="primary" disabled={!s.configured} onClick={() => act("/api/garmin/connect")}>
-                Connect Garmin
+                {t("settings.garmin.connect")}
               </button>
             )}
-            {s.connected && <button onClick={() => act("/api/garmin/backfill")}>Request history backfill</button>}
-            {s.portal && s.portal.payload_errors > 0 && <button onClick={() => act("/api/garmin/replay")}>Retry {s.portal.payload_errors} failed payloads</button>}
+            {s.connected && <button onClick={() => act("/api/garmin/backfill")}>{t("settings.garmin.backfill")}</button>}
+            {s.portal && s.portal.payload_errors > 0 && <button onClick={() => act("/api/garmin/replay")}>{t("settings.garmin.retry", { n: s.portal.payload_errors })}</button>}
             {s.connected && (
-              <button className="danger" onClick={() => act("/api/garmin/disconnect", "Disconnect Garmin? New data stops arriving. Stored data stays.")}>
-                Disconnect
+              <button className="danger" onClick={() => act("/api/garmin/disconnect", t("settings.garmin.confirmDisconnect"))}>
+                {t("settings.garmin.disconnect")}
               </button>
             )}
           </div>
@@ -254,7 +267,7 @@ function ImportCard() {
         setPercent(null);
         await uploadForImport(f, setPercent);
       }
-      setMsg({ text: `Uploaded ${files.length} file(s). Import runs in the background.` });
+      setMsg({ text: t(files.length === 1 ? "settings.import.uploaded.one" : "settings.import.uploaded.other", { n: files.length }) });
       if (fileRef.current) fileRef.current.value = "";
       reloadJobs();
     } catch (e) {
@@ -264,15 +277,16 @@ function ImportCard() {
     }
   }
 
+  let uploadLabel = t("settings.import.upload");
+  if (busy) uploadLabel = percent === null ? t("settings.import.uploading") : t("settings.import.uploadingPct", { pct: percent });
+
   return (
-    <Card title="Import files">
-      <p className="muted small">
-        Upload .fit activity files, or the .zip from Garmin Connect → Account → Data management → Export your data. Works without API access.
-      </p>
+    <Card title={t("settings.import.title")}>
+      <p className="muted small">{t("settings.import.intro")}</p>
       <div className="btn-row">
-        <input ref={fileRef} type="file" aria-label="Garmin files to import" accept=".fit,.zip" multiple />
+        <input ref={fileRef} type="file" aria-label={t("settings.import.filesAria")} accept=".fit,.zip" multiple />
         <button className="primary" disabled={busy} onClick={upload}>
-          {busy ? `Uploading…${percent === null ? "" : ` ${percent}%`}` : "Upload"}
+          {uploadLabel}
         </button>
       </div>
       <Note message={msg} />
@@ -282,18 +296,18 @@ function ImportCard() {
           <table className="table small">
             <thead>
               <tr>
-                <th>When</th>
-                <th>Job</th>
-                <th>Status</th>
-                <th>Detail</th>
+                <th>{t("settings.import.when")}</th>
+                <th>{t("settings.import.job")}</th>
+                <th>{t("settings.import.status")}</th>
+                <th>{t("settings.import.detail")}</th>
               </tr>
             </thead>
             <tbody>
               {jobs.data.map((j) => (
                 <tr key={j.id}>
                   <td>{fmt.dateTime(j.created_at + "Z")}</td>
-                  <td>{j.kind}</td>
-                  <td className={`status ${j.status}`}>{j.status}</td>
+                  <td>{jobKind(j.kind)}</td>
+                  <td className={`status ${j.status}`}>{jobStatus(j.status)}</td>
                   <td>{j.detail}</td>
                 </tr>
               ))}
@@ -322,21 +336,21 @@ function PreferencesCard() {
     try {
       const numbers = Object.fromEntries(Object.keys(SETTING_LABELS).map((k) => [k, Number(values?.[k])]));
       setValues(asText(await api<Record<string, number>>("/api/settings", { method: "PUT", body: JSON.stringify(numbers) })));
-      setMsg({ text: "Saved" });
+      setMsg({ text: t("settings.pref.saved") });
     } catch (e) {
       setMsg({ text: (e as Error).message, error: true });
     }
   }
 
   return (
-    <Card title="Preferences">
+    <Card title={t("settings.pref.title")}>
       <State error={error} loading={!data && !error} onRetry={reload} />
       {values && (
         <>
           <div className="form-grid">
             {Object.entries(SETTING_LABELS).map(([k, [label, unit]]) => (
               <label key={k}>
-                {label} <span className="muted small">({unit})</span>
+                {t(label)} <span className="muted small">({unit()})</span>
                 <input
                   type="number"
                   step="any"
@@ -352,9 +366,9 @@ function PreferencesCard() {
           </div>
           <div className="btn-row">
             <button className="primary" disabled={!allValid} onClick={save}>
-              Save
+              {t("settings.pref.save")}
             </button>
-            {allValid ? <Note message={msg} /> : <Note message={{ text: "Enter a number above 0 in every field.", error: true }} />}
+            {allValid ? <Note message={msg} /> : <Note message={{ text: t("settings.pref.invalid"), error: true }} />}
           </div>
         </>
       )}
@@ -368,34 +382,31 @@ function ClaudeConnectorCard() {
   const { busy, message, run } = useAction();
 
   const create = () => {
-    if (data?.enabled && !window.confirm("Create a new URL? The current one stops working, and you must update the connector in claude.ai.")) return;
-    run(async () => setUrl((await api<{ url: string }>("/api/claude/connector", { method: "POST" })).url), "Copy the URL now. It is not shown again.").then(reload);
+    if (data?.enabled && !window.confirm(t("settings.claude.confirmNew"))) return;
+    void run(async () => setUrl((await api<{ url: string }>("/api/claude/connector", { method: "POST" })).url), t("settings.claude.copyNow")).then(reload);
   };
   const remove = () => {
-    if (!window.confirm("Turn off the connector? Claude can no longer read your data.")) return;
+    if (!window.confirm(t("settings.claude.confirmOff"))) return;
     setUrl(null);
-    run(() => api("/api/claude/connector", { method: "DELETE" }), "Connector turned off.").then(reload);
+    void run(() => api("/api/claude/connector", { method: "DELETE" }), t("settings.claude.turnedOff")).then(reload);
   };
 
   return (
-    <Card title="Claude connector (claude.ai)">
-      <p className="muted small">
-        Lets Claude read your Garmin data in your own claude.ai chats, with your normal Claude login. It can also save a review when you ask for that. Ask
-        things like "review my last run" or "how was my sleep and recovery this month?".
-      </p>
+    <Card title={t("settings.claude.title")}>
+      <p className="muted small">{t("settings.claude.intro")}</p>
       <State error={error} loading={!data && !error} onRetry={reload} />
       {data && (
         <>
           <p>
-            Status: <b>{data.enabled ? "On" : "Off"}</b>
+            {t("settings.status")} <b>{data.enabled ? t("settings.claude.on") : t("settings.claude.off")}</b>
           </p>
           <div className="btn-row">
             <button className={data.enabled ? undefined : "primary"} disabled={busy} onClick={create}>
-              {data.enabled ? "Create a new URL" : "Create connector URL"}
+              {data.enabled ? t("settings.claude.newUrl") : t("settings.claude.createUrl")}
             </button>
             {data.enabled && (
               <button className="danger" disabled={busy} onClick={remove}>
-                Turn off
+                {t("settings.claude.turnOff")}
               </button>
             )}
           </div>
@@ -407,13 +418,13 @@ function ClaudeConnectorCard() {
           <p className="small">
             <code>{url}</code>
             <br />
-            <span className="muted">Anyone with this URL can read your health data. Keep it private.</span>
+            <span className="muted">{t("settings.claude.private")}</span>
           </p>
           <ol className="small steps">
-            <li>The site must be reachable on a public HTTPS domain (claude.ai cannot reach localhost).</li>
-            <li>In claude.ai: Settings → Connectors → Add custom connector.</li>
-            <li>Name it "My Garmin", paste the URL, and add it. Leave OAuth fields empty.</li>
-            <li>In a chat, enable the connector from the tools menu, then ask for a review.</li>
+            <li>{t("settings.claude.step1")}</li>
+            <li>{t("settings.claude.step2")}</li>
+            <li>{t("settings.claude.step3")}</li>
+            <li>{t("settings.claude.step4")}</li>
           </ol>
         </>
       )}
@@ -422,12 +433,12 @@ function ClaudeConnectorCard() {
 }
 
 export function Settings() {
-  useTitle("Settings");
+  useTitle(t("settings.title"));
   const me = useMe();
   return (
     <>
       <div className="page-head">
-        <h1>Settings</h1>
+        <h1>{t("settings.title")}</h1>
       </div>
       <PersonalApiCard />
       <ClaudeConnectorCard />

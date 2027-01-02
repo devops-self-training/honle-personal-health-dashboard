@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { NavLink, matchPath, useLocation } from "react-router";
+import { t, type MessageKey } from "../lib/i18n";
 
-type Page = { to: string; label: string; icon: ReactNode };
-type Group = { label: string; icon: ReactNode; pages: { to: string; label: string }[] };
+// Labels are message keys, translated while rendering.
+type Page = { to: string; label: MessageKey; icon: ReactNode };
+/** `id` names the group in saved state and element ids, so it does not change with the language. */
+type Group = { id: string; label: MessageKey; icon: ReactNode; pages: { to: string; label: MessageKey }[] };
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const icon = (path: ReactNode) => (
@@ -20,26 +23,28 @@ const ICONS = {
 };
 
 const DAILY: Page[] = [
-  { to: "/", label: "Dashboard", icon: ICONS.home },
-  { to: "/calendar", label: "Calendar", icon: ICONS.calendar },
-  { to: "/journal", label: "Journal", icon: ICONS.journal },
+  { to: "/", label: "dashboard.nav.dashboard", icon: ICONS.home },
+  { to: "/calendar", label: "dashboard.nav.calendar", icon: ICONS.calendar },
+  { to: "/journal", label: "dashboard.nav.journal", icon: ICONS.journal },
 ];
 const GROUPS: Group[] = [
   {
-    label: "Health",
+    id: "Health",
+    label: "dashboard.nav.health",
     icon: ICONS.heart,
     pages: [
-      { to: "/health", label: "Daily health" },
-      { to: "/sleep", label: "Sleep" },
-      { to: "/body", label: "Body and HRV" },
+      { to: "/health", label: "dashboard.nav.dailyHealth" },
+      { to: "/sleep", label: "dashboard.nav.sleep" },
+      { to: "/body", label: "dashboard.nav.body" },
     ],
   },
   {
-    label: "Fitness",
+    id: "Fitness",
+    label: "dashboard.nav.fitness",
     icon: ICONS.stopwatch,
     pages: [
-      { to: "/activities", label: "Activities" },
-      { to: "/training", label: "Training" },
+      { to: "/activities", label: "dashboard.nav.activities" },
+      { to: "/training", label: "dashboard.nav.training" },
     ],
   },
 ];
@@ -48,7 +53,8 @@ const isAt = (to: string, pathname: string) => !!matchPath({ path: to, end: to =
 
 /** The menu name of the page at this address, for the phone's top bar. */
 export function pageName(pathname: string): string | undefined {
-  return [...DAILY, ...GROUPS.flatMap((g) => g.pages)].find((p) => isAt(p.to, pathname))?.label;
+  const page = [...DAILY, ...GROUPS.flatMap((g) => g.pages)].find((p) => isAt(p.to, pathname));
+  return page && t(page.label);
 }
 
 const KEY = "nav-closed";
@@ -69,7 +75,7 @@ function PageLinks({ pages }: Readonly<{ pages: Page[] }>) {
         <li key={p.to}>
           <NavLink to={p.to} end={p.to === "/"} className="nav-item">
             {p.icon}
-            {p.label}
+            {t(p.label)}
           </NavLink>
         </li>
       ))}
@@ -97,14 +103,14 @@ export function NavLinks({ id }: Readonly<{ id: string }>) {
       <PageLinks pages={DAILY} />
       <ul className="nav-section topics">
         {GROUPS.map((g) => {
-          const open = !closed.includes(g.label);
+          const open = !closed.includes(g.id);
           const holdsPage = g.pages.some((p) => isAt(p.to, pathname));
-          const listId = `nav-${g.label.toLowerCase()}`;
+          const listId = `nav-${g.id.toLowerCase()}`;
           return (
-            <li key={g.label}>
-              <button className={`nav-item${!open && holdsPage ? " active" : ""}`} aria-expanded={open} aria-controls={listId} onClick={() => toggle(g.label)}>
+            <li key={g.id}>
+              <button className={`nav-item${!open && holdsPage ? " active" : ""}`} aria-expanded={open} aria-controls={listId} onClick={() => toggle(g.id)}>
                 {g.icon}
-                {g.label}
+                {t(g.label)}
                 <svg className="nav-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
                   <path d="m2 4 4 4 4-4" {...stroke} />
                 </svg>
@@ -113,7 +119,7 @@ export function NavLinks({ id }: Readonly<{ id: string }>) {
                 {g.pages.map((p) => (
                   <li key={p.to}>
                     <NavLink to={p.to} className="nav-item nav-sub">
-                      {p.label}
+                      {t(p.label)}
                     </NavLink>
                   </li>
                 ))}

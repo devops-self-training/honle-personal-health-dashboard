@@ -150,8 +150,6 @@ READS = {
     "/api/goals": "",
     "/api/journal": "",
     "/api/journal/effects": "",
-    "/api/claude/activity/{activity_id}": "",
-    "/api/claude/overview": "",
     "/api/claude/connector": "",
     "/api/claude/ai": "",
     "/api/claude/memory": "?kind=sleep",
@@ -184,7 +182,6 @@ WRITES = {
     ("PUT", "/api/claude/memory"): ({"json": {"notes": "mine", "memory": "mine"}}, 200),
     ("DELETE", "/api/claude/memory"): ({}, 200),
     ("DELETE", "/api/claude/overview/reviews/{health_review_id}"): ({}, 404),
-    ("POST", "/api/claude/activity/{activity_id}/reviews"): ({"json": {"text": "mine"}}, 404),
     ("DELETE", "/api/claude/reviews/{review_id}"): ({}, 404),
     ("POST", "/api/claude/connector"): ({}, 200),
     ("DELETE", "/api/claude/connector"): ({}, 200),
@@ -254,7 +251,7 @@ def test_reads_do_not_depend_on_other_users(pair, viewer_is_admin):
         assert ids(victim)["activity_id"] == victim_ids["activity_id"]
         after = read_all(c, victim_ids)
     assert after == before
-    assert {path for path, (status, _) in after.items() if status != 200} == {"/api/activities/{activity_id}", "/api/claude/activity/{activity_id}"}
+    assert {path for path, (status, _) in after.items() if status != 200} == {"/api/activities/{activity_id}"}
     # The check above means nothing if the routes return nothing.
     assert after["/api/dashboard"][1]["tiles"]["steps"]["value"] == 1001
     assert after["/api/activities"][1]["total"] == 1 and after["/api/activities"][1]["types"] == ["running1"]

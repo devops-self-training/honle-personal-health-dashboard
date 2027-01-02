@@ -1,6 +1,6 @@
 """Optional LLM reviews through Cloudflare Workers AI (REST API, OpenAI-compatible endpoint).
 
-Off unless CF_ACCOUNT_ID and CF_API_TOKEN are set. Uses the same prompts as "Copy for Claude".
+Off unless CF_ACCOUNT_ID and CF_API_TOKEN are set. The prompts are built in claude_data.py.
 The prompt (workout, sleep and health data) is sent to Cloudflare for inference.
 Called only from the backend, so the API token never reaches the browser.
 Docs: https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/
@@ -9,6 +9,7 @@ Docs: https://developers.cloudflare.com/workers-ai/configuration/open-ai-compati
 import httpx
 
 from app.config import get_settings
+from app.i18n import tr
 
 
 class WorkersAIError(RuntimeError):
@@ -18,16 +19,8 @@ class WorkersAIError(RuntimeError):
 API_BASE = "https://api.cloudflare.com/client/v4/accounts"
 
 # Docs: https://developers.cloudflare.com/workers-ai/platform/errors/
-_STATUS_HINTS = {
-    400: "bad request or unknown model (check CF_AI_MODEL)",
-    401: "API token missing or invalid (CF_API_TOKEN)",
-    403: "token lacks Workers AI Read and Edit permissions, or the model needs a Workers Paid plan or license agreement",
-    404: "account or model not found (check CF_ACCOUNT_ID and CF_AI_MODEL)",
-    408: "Workers AI timed out; try again",
-    410: "model is deprecated; pick another CF_AI_MODEL",
-    413: "prompt too large for this model",
-    429: "daily free allocation used up or capacity exceeded; try again later",
-}
+# Text in app/locales, under "ai.hint.<status>".
+_STATUS_HINTS = {400, 401, 403, 404, 408, 410, 413, 429}
 
 
 def enabled() -> bool:
@@ -53,7 +46,7 @@ def chat(prompt: str) -> str:
     """Send one user prompt and return the model's full answer."""
     s = get_settings()
     if not enabled():
-        raise WorkersAIError("Workers AI is not configured (set CF_ACCOUNT_ID and CF_API_TOKEN)")
+        raise WorkersAIError(tr("ai.not_configured"))
     try:
         r = httpx.post(
             f"{API_BASE}/{s.cf_account_id}/ai/v1/chat/completions",
@@ -67,15 +60,15 @@ def chat(prompt: str) -> str:
             timeout=s.cf_ai_timeout_s,
         )
     except httpx.HTTPError as exc:
-        raise WorkersAIError(f"Could not reach Workers AI: {exc}") from exc
+        raise WorkersAIError(tr("ai.unreachable", error=exc)) from exc
     if r.status_code != 200:
-        hint = _STATUS_HINTS.get(r.status_code)
-        raise WorkersAIError(f"Workers AI returned {r.status_code}: {hint + ' – ' if hint else ''}{_error_detail(r)[:300]}")
+        hint = tr(f"ai.hint.{r.status_code}") + " – " if r.status_code in _STATUS_HINTS else ""
+        raise WorkersAIError(tr("ai.status", status=r.status_code, hint=hint, detail=_error_detail(r)[:300]))
     try:
         choices = r.json().get("choices") or []
         text = ((choices[0].get("message") or {}).get("content") or "").strip() if choices else ""
     except (ValueError, AttributeError) as exc:
-        raise WorkersAIError("Workers AI returned an unexpected response") from exc
+        raise WorkersAIError(tr("ai.unexpected")) from exc
     if not text:
-        raise WorkersAIError("Workers AI returned an empty answer (try raising CF_AI_MAX_TOKENS)")
+        raise WorkersAIError(tr("ai.empty"))
     return text

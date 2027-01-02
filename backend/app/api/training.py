@@ -7,7 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.auth import get_db, require_user
+from app.i18n import tr
 from app.insights import training
 from app.models import Goal
 
@@ -45,11 +47,11 @@ def list_goals(db: Session = Depends(get_db)):
     return training.goals(db)
 
 
-@router.post("/goals")
+@router.post("/goals", responses={400: {"description": "The deadline is in the past or more than ten years ahead"}})
 def add_goal(body: GoalIn, db: Session = Depends(get_db)):
-    today = date.today()
+    today = clock.today()
     if not today <= body.deadline <= today + timedelta(days=3650):
-        raise HTTPException(400, "The deadline must be today or later, and within 10 years")
+        raise HTTPException(400, tr("training.deadline"))
     goal = Goal(kind=body.kind, distance_m=body.distance_m, target_s=body.target_s if body.kind == "run_time" else None, start_day=today, deadline=body.deadline)
     db.add(goal)
     db.commit()

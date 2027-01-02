@@ -3,6 +3,7 @@ import { Avatar } from "../components/Avatar";
 import { Card, State } from "../components/Card";
 import { api } from "../lib/api";
 import { fmt } from "../lib/format";
+import { t } from "../lib/i18n";
 import type { Me } from "../lib/me";
 import { useApi } from "../lib/useApi";
 import { useTitle } from "../lib/useTitle";
@@ -14,7 +15,7 @@ type Account = Pick<Me, "id" | "email" | "name" | "role" | "avatar"> & {
 };
 
 // The server stores UTC without a zone.
-const utc = (d: string | null) => (d ? fmt.dateTime(d + "Z") : "never");
+const utc = (d: string | null) => (d ? fmt.dateTime(d + "Z") : t("settings.profile.never"));
 
 function host(url: string): string {
   try {
@@ -25,7 +26,7 @@ function host(url: string): string {
 }
 
 export function Profile() {
-  useTitle("Profile");
+  useTitle(t("settings.profile.title"));
   const { data, error, reload } = useApi<Account>("/api/account");
 
   async function signOut() {
@@ -34,7 +35,7 @@ export function Profile() {
   }
 
   async function signOutEverywhere() {
-    if (!window.confirm("Sign out on every device?")) return;
+    if (!window.confirm(t("settings.profile.confirmSignOutAll"))) return;
     await api("/api/account/sign-out-everywhere", { method: "POST" }).catch(() => undefined);
     window.dispatchEvent(new Event("auth:logout"));
   }
@@ -42,10 +43,10 @@ export function Profile() {
   return (
     <>
       <div className="page-head">
-        <h1>Profile</h1>
+        <h1>{t("settings.profile.title")}</h1>
         {/* The nav bar has no room for it on phones. */}
         <button className="profile-signout" onClick={signOut}>
-          Sign out
+          {t("settings.profile.signOut")}
         </button>
       </div>
       <Card>
@@ -57,32 +58,34 @@ export function Profile() {
               <h2>{data.name || data.email}</h2>
               {data.name && <p className="muted">{data.email}</p>}
               <p className="muted small">
-                {data.role === "admin" ? "Admin" : "Member"} · joined {fmt.date(data.created_at + "Z")} · last sign-in {utc(data.last_login_at)}
+                {t("settings.profile.meta", {
+                  role: data.role === "admin" ? t("settings.profile.admin") : t("settings.profile.member"),
+                  joined: fmt.date(data.created_at + "Z"),
+                  last: utc(data.last_login_at),
+                })}
               </p>
             </div>
           </div>
         )}
       </Card>
       {data && (
-        <Card title="Sign-in">
+        <Card title={t("settings.profile.signIn")}>
           {data.identities.length ? (
             <ul className="plain-list small">
               {data.identities.map((i) => (
                 <li key={i.issuer + i.linked_at}>
-                  Single sign-on through <b>{host(i.issuer)}</b> <span className="muted">· linked {utc(i.linked_at)}</span>
+                  {t("settings.profile.sso")} <b>{host(i.issuer)}</b> <span className="muted">{t("settings.profile.linked", { date: utc(i.linked_at) })}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="small">Password sign-in only. Single sign-on links itself the first time you use it.</p>
+            <p className="small">{t("settings.profile.passwordOnly")}</p>
           )}
           <div className="btn-row">
-            <button onClick={signOutEverywhere}>Sign out everywhere</button>
-            <span className="muted small">Ends your sessions on every device, also ones you no longer have.</span>
+            <button onClick={signOutEverywhere}>{t("settings.profile.signOutAll")}</button>
+            <span className="muted small">{t("settings.profile.signOutAllHint")}</span>
           </div>
-          <p className="muted small">
-            Your name and picture come from your sign-in account, such as GitHub, and are updated each time you sign in. To change them, change them there.
-          </p>
+          <p className="muted small">{t("settings.profile.nameSource")}</p>
         </Card>
       )}
       <AccountCard />

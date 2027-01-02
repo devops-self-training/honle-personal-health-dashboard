@@ -5,6 +5,7 @@ import { Hypnogram } from "../components/Hypnogram";
 import { RangePicker } from "../components/RangePicker";
 import { TrendLine } from "../components/charts/TrendLine";
 import { fmt, isoDaysAgo } from "../lib/format";
+import { locale, t, type MessageKey } from "../lib/i18n";
 import { STAGES, TYPICAL, nightFacts, nightName, stageColor, versusUsual } from "../lib/sleep";
 import { chartColors, useDark } from "../lib/theme";
 import type { Insight, SleepNight, SleepRow } from "../lib/types";
@@ -13,29 +14,31 @@ import { useApi } from "../lib/useApi";
 import { useQuery } from "../lib/useQuery";
 import { useTitle } from "../lib/useTitle";
 
-const LABELS: Record<string, string> = {
-  nights: "Nights",
-  avg_hours: "Average hours",
-  target_hours: "Target hours",
-  debt_hours: "Debt (h)",
-  bedtime_sd_min: "Bedtime spread (min)",
-  median_bedtime: "Median bedtime",
-  median_wake: "Median wake",
-  suggested_bedtime: "Suggested bedtime",
-  deep_share: "Deep share",
-  rem_share: "REM share",
-  hrv_recent: "HRV 3-night (ms)",
-  hrv_baseline: "HRV baseline (ms)",
-  rhr_recent: "RHR 3-day (bpm)",
-  rhr_baseline: "RHR baseline (bpm)",
-  late_nights: "Nights after late hard workout",
-  late_avg_score: "Their avg score",
-  other_avg_score: "Other nights avg score",
-};
+/** Insight numbers that have a label; any other key is shown as it is. */
+const LABELS = new Set([
+  "nights",
+  "avg_hours",
+  "target_hours",
+  "debt_hours",
+  "bedtime_sd_min",
+  "median_bedtime",
+  "median_wake",
+  "suggested_bedtime",
+  "deep_share",
+  "rem_share",
+  "hrv_recent",
+  "hrv_baseline",
+  "rhr_recent",
+  "rhr_baseline",
+  "late_nights",
+  "late_avg_score",
+  "other_avg_score",
+]);
+const labelFor = (key: string) => (LABELS.has(key) ? t(`health.sleep.label.${key}` as MessageKey) : key);
 
 function value(key: string, v: number | string) {
   if (typeof v === "number" && key.endsWith("_share")) return `${Math.round(v * 100)}%`;
-  return String(v);
+  return typeof v === "number" ? v.toLocaleString(locale(), { maximumFractionDigits: 2 }) : v;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,10 +51,10 @@ function BigDuration({ seconds }: Readonly<{ seconds: number | null }>) {
   const total = Math.round(seconds / 60);
   const [h, m] = [Math.floor(total / 60), total % 60];
   return (
-    <span className="night-figure" aria-label={`${h} hours ${m} minutes`}>
+    <span className="night-figure" aria-label={t("health.sleep.durationAria", { h, m })}>
       {h}
       <small>h</small> {String(m).padStart(2, "0")}
-      <small>m</small>
+      <small>{t("unit.minuteShort")}</small>
     </span>
   );
 }
@@ -85,45 +88,47 @@ function NightDetail({ day, onPick }: Readonly<{ day: string; onPick: (day: stri
         <header className="night-head">
           <h2 id="night-name">{nightName(night.day)}</h2>
           <div className="night-nav">
-            <button onClick={() => onPick(data.older)} disabled={!data.older} aria-label="Older night">
+            <button onClick={() => onPick(data.older)} disabled={!data.older} aria-label={t("health.sleep.older")}>
               ‹
             </button>
-            <button onClick={() => onPick(data.newer)} disabled={!data.newer} aria-label="Newer night">
+            <button onClick={() => onPick(data.newer)} disabled={!data.newer} aria-label={t("health.sleep.newer")}>
               ›
             </button>
-            {data.newer && <button onClick={() => onPick(null)}>Last night</button>}
+            {data.newer && <button onClick={() => onPick(null)}>{t("health.sleep.lastNight")}</button>}
           </div>
         </header>
         <p className="night-lead">
           <BigDuration seconds={night.duration_s} />
           <span>
-            asleep, from {fmt.clock(night.start_local)} to {fmt.clock(night.end_local)}
-            {f.inBedS != null && `, ${fmt.duration(f.inBedS)} in bed`}.{vsUsual && ` ${vsUsual[0].toUpperCase()}${vsUsual.slice(1)}.`}
+            {f.inBedS != null
+              ? t("health.sleep.leadInBed", { from: fmt.clock(night.start_local), to: fmt.clock(night.end_local), inBed: fmt.duration(f.inBedS) })
+              : t("health.sleep.lead", { from: fmt.clock(night.start_local), to: fmt.clock(night.end_local) })}
+            {vsUsual && ` ${vsUsual[0].toUpperCase()}${vsUsual.slice(1)}.`}
           </span>
         </p>
         <dl className="night-facts">
-          <Fact term="Sleep score" value={fmt.int(night.score)} note={usual.score != null ? `usual ${fmt.int(usual.score)}` : null} />
-          <Fact term="Efficiency" value={pct(f.efficiency)} note="of time in bed" />
-          {f.latencyS != null && <Fact term="Fell asleep in" value={fmt.duration(f.latencyS)} />}
-          {f.wakeUps != null && <Fact term="Woke up" value={f.wakeUps === 1 ? "once" : `${f.wakeUps} times`} />}
-          {f.longestS != null && <Fact term="Longest unbroken sleep" value={fmt.duration(f.longestS)} />}
-          <Fact term="HRV overnight" value={hrv?.last_night_avg != null ? `${fmt.int(hrv.last_night_avg)} ms` : "–"} note={usual.hrv != null ? `usual ${fmt.int(usual.hrv)}` : null} />
-          <Fact term="Resting heart rate" value={rhr != null ? `${fmt.int(rhr)} bpm` : "–"} note={usual.resting_hr != null ? `usual ${fmt.int(usual.resting_hr)}` : null} />
-          {night.avg_spo2 != null && <Fact term="Blood oxygen" value={`${fmt.int(night.avg_spo2)}%`} />}
-          {night.avg_respiration != null && <Fact term="Breathing" value={`${fmt.num(night.avg_respiration)} brpm`} />}
+          <Fact term={t("health.sleep.score")} value={fmt.int(night.score)} note={usual.score != null ? t("health.sleep.usualValue", { value: fmt.int(usual.score) }) : null} />
+          <Fact term={t("health.sleep.efficiency")} value={pct(f.efficiency)} note={t("health.sleep.efficiencyNote")} />
+          {f.latencyS != null && <Fact term={t("health.sleep.fellAsleep")} value={fmt.duration(f.latencyS)} />}
+          {f.wakeUps != null && <Fact term={t("health.sleep.wokeUp")} value={f.wakeUps === 1 ? t("health.sleep.wakeUps.one") : t("health.sleep.wakeUps.other", { n: f.wakeUps })} />}
+          {f.longestS != null && <Fact term={t("health.sleep.longest")} value={fmt.duration(f.longestS)} />}
+          <Fact term={t("health.sleep.hrvOvernight")} value={hrv?.last_night_avg != null ? `${fmt.int(hrv.last_night_avg)} ms` : "–"} note={usual.hrv != null ? t("health.sleep.usualValue", { value: fmt.int(usual.hrv) }) : null} />
+          <Fact term={t("health.sleep.restingHr")} value={rhr != null ? `${fmt.int(rhr)} bpm` : "–"} note={usual.resting_hr != null ? t("health.sleep.usualValue", { value: fmt.int(usual.resting_hr) }) : null} />
+          {night.avg_spo2 != null && <Fact term={t("health.sleep.spo2")} value={`${fmt.int(night.avg_spo2)}%`} />}
+          {night.avg_respiration != null && <Fact term={t("health.sleep.breathing")} value={`${fmt.num(night.avg_respiration)} brpm`} />}
         </dl>
       </section>
 
-      <Card title="Through the night">
+      <Card title={t("health.sleep.throughNight")}>
         {stages.length ? (
           <Hypnogram stages={stages} />
         ) : (
-          <p className="state">No stage timeline for this night. The Garmin Personal API sends only the night's totals. The timeline comes only from nights pushed by a Garmin Health API connection.</p>
+          <p className="state">{t("health.sleep.noStages")}</p>
         )}
       </Card>
 
       <div className="grid-2">
-        <Card title="Where the night went">
+        <Card title={t("health.sleep.whereWent")}>
           <ul className="stage-share">
             {STAGES.map(({ key, name, field }) => {
               const seconds = night[field];
@@ -132,7 +137,7 @@ function NightDetail({ day, onPick }: Readonly<{ day: string; onPick: (day: stri
               const usualS = usual[field];
               const usualBase = key === "awake" && usualS != null && usual.duration_s ? usual.duration_s + usualS : usual.duration_s;
               const usualShare = usualS != null && usualBase ? usualS / usualBase : null;
-              const t = TYPICAL[key];
+              const typical = TYPICAL[key];
               return (
                 <li key={key}>
                   <div className="stage-share-head">
@@ -145,29 +150,29 @@ function NightDetail({ day, onPick }: Readonly<{ day: string; onPick: (day: stri
                     </span>
                   </div>
                   <div className="stage-bar" aria-hidden="true">
-                    <span className="stage-typical" style={{ left: `${t.low * 100}%`, width: `${(t.high - t.low) * 100}%` }} />
+                    <span className="stage-typical" style={{ left: `${typical.low * 100}%`, width: `${(typical.high - typical.low) * 100}%` }} />
                     <span className="stage-fill" style={{ width: `${Math.min(1, share ?? 0) * 100}%`, background: stageColor(c.sleep, key) }} />
                     {usualShare != null && <span className="stage-usual" style={{ left: `${Math.min(1, usualShare) * 100}%` }} />}
                   </div>
                   <p className="muted small">
-                    {t.text}
-                    {usualShare != null && `. Yours lately: ${pct(usualShare)}`}
+                    {typical.text}
+                    {usualShare != null && t("health.sleep.yoursLately", { share: pct(usualShare) })}
                   </p>
                 </li>
               );
             })}
           </ul>
           <p className="muted small">
-            The shaded band is the usual range for adults; the tick is your average over the {usual.nights} nights before this one.
+            {t("health.sleep.bandNote", { n: usual.nights })}
           </p>
         </Card>
 
-        <Card title="Heart rate">
+        <Card title={t("health.sleep.heartRate")}>
           {hr.length ? (
             <>
               <Chart
                 height={240}
-                label={`Average heart rate per hour through the night. ${describe("Heart rate", hr.map((h) => h.bpm))}.`}
+                label={t("health.sleep.hrChartLabel", { summary: describe(t("health.sleep.heartRate"), hr.map((h) => h.bpm)) })}
                 option={(cc) => ({
                   grid: { left: 40, right: 16, top: 16, bottom: 28 },
                   tooltip: { trigger: "axis", valueFormatter: (v: unknown) => `${v} bpm` },
@@ -175,7 +180,7 @@ function NightDetail({ day, onPick }: Readonly<{ day: string; onPick: (day: stri
                   yAxis: { type: "value", scale: true, ...axisStyle(cc) },
                   series: [
                     {
-                      name: "Heart rate",
+                      name: t("health.sleep.heartRate"),
                       type: "line",
                       smooth: true,
                       showSymbol: false,
@@ -183,7 +188,7 @@ function NightDetail({ day, onPick }: Readonly<{ day: string; onPick: (day: stri
                       itemStyle: { color: cc.series[1] },
                       data: hr.map((h) => [h.hour, h.bpm]),
                       ...(rhr != null && {
-                        markLine: { silent: true, symbol: "none", label: { formatter: "Resting", color: cc.muted }, lineStyle: { color: cc.muted, type: "dashed" }, data: [{ yAxis: rhr }] },
+                        markLine: { silent: true, symbol: "none", label: { formatter: t("health.sleep.resting"), color: cc.muted }, lineStyle: { color: cc.muted, type: "dashed" }, data: [{ yAxis: rhr }] },
                       }),
                     },
                   ],
@@ -191,12 +196,12 @@ function NightDetail({ day, onPick }: Readonly<{ day: string; onPick: (day: stri
               />
               {lowest && (
                 <p className="muted small">
-                  Lowest hour: {fmt.int(lowest.bpm)} bpm, from {fmt.clock(lowest.hour)}. Hourly averages of all-day heart rate.
+                  {t("health.sleep.lowestHour", { bpm: fmt.int(lowest.bpm), at: fmt.clock(lowest.hour) })}
                 </p>
               )}
             </>
           ) : (
-            <p className="state">No heart rate recorded for this night.</p>
+            <p className="state">{t("health.sleep.noHr")}</p>
           )}
         </Card>
       </div>
@@ -205,7 +210,7 @@ function NightDetail({ day, onPick }: Readonly<{ day: string; onPick: (day: stri
 }
 
 export function Sleep() {
-  useTitle("Sleep");
+  useTitle(t("health.sleep.title"));
   const { params, update, int } = useQuery();
   const days = int("days", 30, isRange());
   const { data, state } = useApi<SleepRow[]>(`/api/sleep?from=${isoDaysAgo(days)}`);
@@ -223,10 +228,14 @@ export function Sleep() {
     }
   } };
 
+  const nights = data?.length ?? 0;
+  let heading = t("health.sleep.lastDays", { n: days });
+  if (days === 3650) heading = t(nights === 1 ? "health.sleep.lastNights.one" : "health.sleep.lastNights.other", { n: nights });
+
   return (
     <>
       <div className="page-head">
-        <h1>Sleep</h1>
+        <h1>{t("health.sleep.title")}</h1>
         <RangePicker days={days} onChange={(d) => update({ days: d })} />
       </div>
 
@@ -235,19 +244,21 @@ export function Sleep() {
 
       {data && data.length > 0 && (
         <>
-          <h2 className="section-title">The last {days === 3650 ? `${data.length} nights` : `${days} days`}</h2>
-          <p className="muted small section-note">Pick a night in a chart to see it above.</p>
+          <h2 className="section-title">
+            {heading}
+          </h2>
+          <p className="muted small section-note">{t("health.sleep.pickHint")}</p>
           <div className="grid-2">
-            <Card title="Sleep stages">
+            <Card title={t("health.sleep.stages")}>
               <Chart
                 height={280}
                 onEvents={onEvents}
-                label={`Hours in each sleep stage per night. ${STAGES.map((s) => describe(s.name, data.map((r) => h(r[s.field])))).join(". ")}.`}
+                label={t("health.sleep.stagesChartLabel", { summary: STAGES.map((s) => describe(s.name, data.map((r) => h(r[s.field])))).join(". ") })}
                 option={(c) => ({
                   legend: { top: 0, textStyle: { color: c.muted } },
                   grid: { left: 44, right: 16, top: 32, bottom: 28 },
                   xAxis: { type: "time", ...axisStyle(c), splitLine: { show: false } },
-                  yAxis: { type: "value", name: "hours", nameTextStyle: { color: c.muted }, ...axisStyle(c) },
+                  yAxis: { type: "value", name: t("health.sleep.hours"), nameTextStyle: { color: c.muted }, ...axisStyle(c) },
                   color: c.sleep,
                   series: STAGES.map((s) => ({
                     name: s.name,
@@ -260,14 +271,14 @@ export function Sleep() {
                 })}
               />
             </Card>
-            <Card title="Sleep score">
-              <TrendLine rows={data} x="day" height={280} series={[{ name: "Score", key: "score", area: true }]} />
+            <Card title={t("health.sleep.score")}>
+              <TrendLine rows={data} x="day" height={280} series={[{ name: t("health.sleep.scoreSeries"), key: "score", area: true }]} />
             </Card>
-            <Card title="Bedtime and wake time">
+            <Card title={t("health.sleep.bedWake")}>
               <Chart
                 height={280}
                 onEvents={onEvents}
-                label={`Bedtime and wake time for ${data.length} nights.`}
+                label={t("health.sleep.bedWakeLabel", { n: data.length })}
                 option={(c) => {
                   // Hours after 18:00 the previous evening, so midnight crossings plot continuously.
                   const toH = (iso: string | null) => {
@@ -284,16 +295,16 @@ export function Sleep() {
                     xAxis: { type: "time", ...axisStyle(c), splitLine: { show: false } },
                     yAxis: { type: "value", inverse: true, min: 2, max: 18, interval: 2, axisLabel: { color: c.muted, formatter: label }, splitLine: { lineStyle: { color: c.grid } } },
                     series: [
-                      { name: "Bedtime", type: "scatter", symbolSize: 7, cursor: "pointer", data: data.map((r) => [r.day, toH(r.start_local)]) },
-                      { name: "Wake", type: "scatter", symbolSize: 7, cursor: "pointer", data: data.map((r) => [r.day, toH(r.end_local)]) },
+                      { name: t("health.sleep.bedtime"), type: "scatter", symbolSize: 7, cursor: "pointer", data: data.map((r) => [r.day, toH(r.start_local)]) },
+                      { name: t("health.sleep.wake"), type: "scatter", symbolSize: 7, cursor: "pointer", data: data.map((r) => [r.day, toH(r.end_local)]) },
                     ],
                   };
                 }}
               />
             </Card>
-            <Card title="Recommendations">
+            <Card title={t("health.sleep.recommendations")}>
               <State {...insights.state} />
-              {insights.data?.length === 0 && <p className="state">Recommendations start after 3 to 5 nights of sleep data.</p>}
+              {insights.data?.length === 0 && <p className="state">{t("health.sleep.recsEmpty")}</p>}
               <div className="insights">
                 {insights.data?.map((i) => (
                   <article key={i.id} className={`insight ${i.level}`}>
@@ -302,7 +313,7 @@ export function Sleep() {
                     <dl>
                       {Object.entries(i.numbers).map(([k, v]) => (
                         <div key={k}>
-                          <dt>{LABELS[k] ?? k}</dt>
+                          <dt>{labelFor(k)}</dt>
                           <dd>{value(k, v)}</dd>
                         </div>
                       ))}
@@ -310,13 +321,13 @@ export function Sleep() {
                   </article>
                 ))}
               </div>
-              <p className="muted small">Based on general sleep-hygiene guidance. Not medical advice.</p>
+              <p className="muted small">{t("health.sleep.recsNote")}</p>
             </Card>
           </div>
         </>
       )}
 
-      <AiHealthReview days={days} kind="sleep" title="Sleep and recovery review (Workers AI)" />
+      <AiHealthReview days={days} kind="sleep" title={t("health.sleep.aiTitle")} />
     </>
   );
 }

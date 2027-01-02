@@ -4,7 +4,7 @@ import logging
 from fastapi import FastAPI
 from mcp.server.transport_security import TransportSecuritySettings
 
-from app import auth, security, users
+from app import auth, clock, i18n, security, users
 from app.api import admin, claude, data, journal, training
 from app.api import users as users_api
 from app.db import system_session
@@ -68,6 +68,8 @@ app.include_router(webhooks.router)
 app.include_router(claude.router)
 
 app.mount("/mcp", mcp_app)
+app.add_middleware(i18n.LanguageMiddleware)
+app.add_middleware(clock.ClockMiddleware)
 app.add_middleware(security.SecurityMiddleware)
 
 

@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import user_settings
+from app import clock, user_settings
 from app.ingest.normalize import local_day
 from app.models import Activity, ActivitySample, BestEffort, DailySummary, Goal
 
@@ -74,7 +74,7 @@ def load(db: Session, days: int = 90) -> dict:
     newest = db.query(Activity).order_by(Activity.start_time.desc()).first()
     oldest = db.query(Activity).order_by(Activity.start_time).first()
     known = [d for d in (last_daily, _activity_day(newest)) if d]
-    as_of = min(max(known), date.today()) if known else date.today()
+    as_of = min(max(known), clock.today()) if known else clock.today()
     first_day = _activity_day(oldest)
 
     start = as_of - timedelta(days=days - 1)
@@ -226,7 +226,7 @@ def goals(db: Session, today: date | None = None) -> list[dict]:
     items = db.query(Goal).all()
     if any(g.kind == "run_time" for g in items):
         update_efforts(db)
-    out = [_progress(db, g, today or date.today()) for g in items]
+    out = [_progress(db, g, today or clock.today()) for g in items]
     order = {"active": 0, "achieved": 1, "missed": 2}
     return sorted(out, key=lambda g: (order[g["status"]], g["deadline"]))
 

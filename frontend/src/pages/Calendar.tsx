@@ -3,12 +3,13 @@ import { Card, State } from "../components/Card";
 import { HabitChart } from "../components/HabitChart";
 import { StatTile } from "../components/StatTile";
 import { fmt, isoDate } from "../lib/format";
+import { locale, t, type MessageKey } from "../lib/i18n";
 import type { Activity, Daily, DayInfo, SleepRow } from "../lib/types";
 import { useApi } from "../lib/useApi";
 import { useQuery } from "../lib/useQuery";
 import { useTitle } from "../lib/useTitle";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAYS: MessageKey[] = ["dashboard.cal.mon", "dashboard.cal.tue", "dashboard.cal.wed", "dashboard.cal.thu", "dashboard.cal.fri", "dashboard.cal.sat", "dashboard.cal.sun"];
 /** Activities named in one day cell; the rest are counted. */
 const MAX_IN_CELL = 2;
 
@@ -31,17 +32,19 @@ function monthWeeks(year: number, month: number): (string | null)[][] {
   return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
 }
 
-const longDate = (day: string) => new Date(day + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Vietnamese month names start in lower case, but this one is a heading. */
+const monthName = (year: number, month: number) => new Date(year, month, 1).toLocaleDateString(locale(), { month: "long", year: "numeric" }).replace(/^./, (c) => c.toUpperCase());
+const longDate = (day: string) => new Date(day + "T00:00:00").toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric" });
 const sum = (items: Activity[], key: "distance_m" | "duration_s") => items.reduce((n, a) => n + (a[key] ?? 0), 0);
 
 function DayCell({ day, info, today, selected, onSelect }: { day: string; info: DayInfo; today: boolean; selected: boolean; onSelect: () => void }) {
   const { activities, daily, sleep } = info;
+  const count = activities.length;
   const label = [
     longDate(day),
-    activities.length ? count(activities.length, "activity", "activities") : null,
-    daily?.steps != null ? `${fmt.int(daily.steps)} steps` : null,
-    sleep?.score != null ? `sleep score ${fmt.int(sleep.score)}` : null,
+    count > 0 && t(count === 1 ? "dashboard.cal.activities.one" : "dashboard.cal.activities.other", { n: count }),
+    daily?.steps != null ? t("dashboard.cal.steps", { n: fmt.int(daily.steps) }) : null,
+    sleep?.score != null ? t("dashboard.cal.sleepScoreAria", { n: fmt.int(sleep.score) }) : null,
   ];
   return (
     <button className={`day${selected ? " on" : ""}`} aria-pressed={selected} aria-current={today ? "date" : undefined} aria-label={label.filter(Boolean).join(", ")} onClick={onSelect}>
@@ -56,8 +59,8 @@ function DayCell({ day, info, today, selected, onSelect }: { day: string; info: 
         {activities.length > MAX_IN_CELL && <span className="day-more">+{activities.length - MAX_IN_CELL}</span>}
       </span>
       <span className="day-stats">
-        {daily?.steps != null && <span>{fmt.int(daily.steps)} steps</span>}
-        {sleep?.score != null && <span>Sleep {fmt.int(sleep.score)}</span>}
+        {daily?.steps != null && <span>{t("dashboard.cal.steps", { n: fmt.int(daily.steps) })}</span>}
+        {sleep?.score != null && <span>{t("dashboard.cal.sleepCell", { n: fmt.int(sleep.score) })}</span>}
       </span>
     </button>
   );
@@ -67,17 +70,17 @@ function DayDetails({ day, info, from }: { day: string; info: DayInfo; from: str
   const { activities, daily, sleep } = info;
   return (
     <Card title={longDate(day)}>
-      {!activities.length && !daily && !sleep && <p className="state">No data for this day.</p>}
+      {!activities.length && !daily && !sleep && <p className="state">{t("dashboard.cal.noData")}</p>}
       {(daily || sleep) && (
         <dl className="day-facts">
           {[
-            ["Steps", fmt.int(daily?.steps)],
-            ["Sleep", fmt.duration(sleep?.duration_s)],
-            ["Sleep score", fmt.int(sleep?.score)],
-            ["Resting HR", daily?.resting_hr != null ? `${fmt.int(daily.resting_hr)} bpm` : "–"],
-            ["Stress", fmt.int(daily?.stress_avg)],
-            ["Body Battery", fmt.int(daily?.body_battery_high)],
-            ["Intensity", daily?.intensity_minutes != null ? `${fmt.int(daily.intensity_minutes)} min` : "–"],
+            [t("dashboard.metric.steps"), fmt.int(daily?.steps)],
+            [t("dashboard.metric.sleep"), fmt.duration(sleep?.duration_s)],
+            [t("dashboard.metric.sleepScore"), fmt.int(sleep?.score)],
+            [t("dashboard.metric.restingHr"), daily?.resting_hr != null ? `${fmt.int(daily.resting_hr)} bpm` : "–"],
+            [t("dashboard.metric.stress"), fmt.int(daily?.stress_avg)],
+            [t("dashboard.metric.bodyBattery"), fmt.int(daily?.body_battery_high)],
+            [t("dashboard.metric.intensity"), daily?.intensity_minutes != null ? `${fmt.int(daily.intensity_minutes)} ${t("unit.min")}` : "–"],
           ].map(([name, value]) => (
             <div key={name}>
               <dt>{name}</dt>
@@ -127,7 +130,7 @@ function groupByDay(days: string[], activities: MaybeRows<Activity>, daily: Mayb
 
 /** One month: activities, steps and sleep per day, details for the selected day, and habits. */
 export function Calendar() {
-  useTitle("Calendar");
+  useTitle(t("dashboard.nav.calendar"));
   const { params, update } = useQuery();
   const { pathname, search } = useLocation();
   const today = isoDate(new Date());
@@ -163,19 +166,19 @@ export function Calendar() {
   return (
     <>
       <div className="page-head">
-        <h1>Calendar</h1>
+        <h1>{t("dashboard.nav.calendar")}</h1>
         <div className="controls">
-          <button onClick={() => go(-1)} aria-label="Previous month" disabled={month === "2000-01"}>
+          <button onClick={() => go(-1)} aria-label={t("dashboard.cal.prevMonth")} disabled={month === "2000-01"}>
             ←
           </button>
           <strong className="month-name" aria-live="polite">
-            {new Date(y, m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+            {monthName(y, m)}
           </strong>
-          <button onClick={() => go(1)} aria-label="Next month" disabled={month === thisMonth}>
+          <button onClick={() => go(1)} aria-label={t("dashboard.cal.nextMonth")} disabled={month === thisMonth}>
             →
           </button>
           <button onClick={() => update({ month: null, day: null })} disabled={month === thisMonth && selected === today}>
-            Today
+            {t("dashboard.cal.today")}
           </button>
         </div>
       </div>
@@ -185,20 +188,20 @@ export function Calendar() {
         onRetry={() => sources.filter((s) => s.error).forEach((s) => s.reload())}
       />
       <div className="tiles">
-        <StatTile label="Activities" value={activities.fresh ? fmt.int(inMonth.length) : "–"} />
-        <StatTile label="Distance" value={activities.fresh ? fmt.km(sum(inMonth, "distance_m")) : "–"} />
-        <StatTile label="Active time" value={activities.fresh ? fmt.duration(sum(inMonth, "duration_s")) : "–"} />
-        <StatTile label="Average steps" value={daily.fresh ? fmt.int(mean(steps)) : "–"} />
-        <StatTile label="Average sleep" value={sleep.fresh ? fmt.duration(mean(nights)) : "–"} />
+        <StatTile label={t("dashboard.nav.activities")} value={activities.fresh ? fmt.int(inMonth.length) : "–"} />
+        <StatTile label={t("dashboard.cal.distance")} value={activities.fresh ? fmt.km(sum(inMonth, "distance_m")) : "–"} />
+        <StatTile label={t("dashboard.cal.activeTime")} value={activities.fresh ? fmt.duration(sum(inMonth, "duration_s")) : "–"} />
+        <StatTile label={t("dashboard.cal.avgSteps")} value={daily.fresh ? fmt.int(mean(steps)) : "–"} />
+        <StatTile label={t("dashboard.cal.avgSleep")} value={sleep.fresh ? fmt.duration(mean(nights)) : "–"} />
       </div>
       <div className="calendar-layout">
         <Card>
-          <table className="calendar" aria-label="Days of the month">
+          <table className="calendar" aria-label={t("dashboard.cal.daysOfMonth")}>
             <thead>
               <tr>
                 {WEEKDAYS.map((d) => (
                   <th key={d} scope="col">
-                    {d}
+                    {t(d)}
                   </th>
                 ))}
               </tr>
@@ -217,8 +220,8 @@ export function Calendar() {
         {selected ? (
           <DayDetails day={selected} info={byDay.get(selected)!} from={pathname + search} />
         ) : (
-          <Card title="Day details">
-            <p className="state">Choose a day to see its activities, sleep and health.</p>
+          <Card title={t("dashboard.cal.dayDetails")}>
+            <p className="state">{t("dashboard.cal.chooseDay")}</p>
           </Card>
         )}
       </div>

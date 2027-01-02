@@ -6,10 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import user_settings
+from app import clock, user_settings
 from app.api.common import activity_dict, date_range, row
 from app.auth import get_db, require_user
-from app.ingest.normalize import utc_now
+from app.i18n import tr
+from app.ingest.normalize import local_day, utc_now
 from app.insights import sleep as sleep_insights
 from app.models import Activity, BodyComp, DailySummary, HrHourly, Hrv, Sleep, UserMetrics
 
@@ -34,7 +35,7 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
     week_ago = utc_now() - timedelta(days=7)
     week = db.query(func.coalesce(func.sum(Activity.distance_m), 0), func.count(Activity.id)).filter(Activity.start_time >= week_ago).one()
 
-    week_intensity = db.query(func.sum(DailySummary.intensity_minutes)).filter(DailySummary.day > date.today() - timedelta(days=7)).scalar()
+    week_intensity = db.query(func.sum(DailySummary.intensity_minutes)).filter(DailySummary.day > clock.today() - timedelta(days=7)).scalar()
     last_run = (
         db.query(Activity)
         .filter(Activity.activity_type.contains("run"), Activity.distance_m.isnot(None))
@@ -43,18 +44,29 @@ def dashboard(days: int = Query(30, ge=7, le=730), db: Session = Depends(get_db)
     )
     prefs = user_settings.get_all(db)
 
-    start = date.today() - timedelta(days=days)
+    start = clock.today() - timedelta(days=days)
     trend: dict[date, dict] = {}
 
     def put(day, **values):
         trend.setdefault(day, {"day": day}).update(values)
 
     for d in db.query(DailySummary).filter(DailySummary.day >= start):
-        put(d.day, steps=d.steps, resting_hr=d.resting_hr, stress_avg=d.stress_avg, body_battery_high=d.body_battery_high)
+        put(d.day, steps=d.steps, resting_hr=d.resting_hr, stress_avg=d.stress_avg, body_battery_high=d.body_battery_high, intensity_min=d.intensity_minutes)
     for s in db.query(Sleep).filter(Sleep.day >= start):
         put(s.day, sleep_h=s.duration_s / 3600 if s.duration_s else None, sleep_score=s.score)
     for h in db.query(Hrv).filter(Hrv.day >= start):
         put(h.day, hrv=h.last_night_avg)
+    for m in db.query(UserMetrics).filter(UserMetrics.day >= start, UserMetrics.vo2max.isnot(None)):
+        put(m.day, vo2max=m.vo2max)
+    # A day early: the start time is UTC, and the day counted is the local one.
+    distance: dict[date, float] = {}
+    since = datetime.combine(start - timedelta(days=1), datetime.min.time())
+    for a in db.query(Activity).filter(Activity.start_time >= since, Activity.distance_m > 0):
+        day = local_day(a.start_time, a.tz_offset_s or 0)
+        if day >= start:
+            distance[day] = distance.get(day, 0) + a.distance_m / 1000
+    for day, km in distance.items():
+        put(day, distance_km=km)
 
     return {
         "tiles": {
@@ -174,7 +186,7 @@ def sleep_night(day: date, db: Session = Depends(get_db)):
     """One night in detail: stage timeline, overnight heart rate, HRV, and the usual values of the nights before."""
     s = db.get(Sleep, day)
     if s is None:
-        raise HTTPException(404, "No sleep recorded for this night")
+        raise HTTPException(404, tr("data.no_sleep"))
     offset = timedelta(seconds=s.tz_offset_s or 0)
     epoch = datetime(1970, 1, 1)
 
@@ -226,7 +238,7 @@ def sleep_night(day: date, db: Session = Depends(get_db)):
 
 @router.get("/sleep/insights")
 def sleep_recommendations(db: Session = Depends(get_db)):
-    since = date.today() - timedelta(days=60)
+    since = clock.today() - timedelta(days=60)
     sleeps = db.query(Sleep).filter(Sleep.day >= since).order_by(Sleep.day).all()
     daily = db.query(DailySummary).filter(DailySummary.day >= since).all()
     hrv = db.query(Hrv).filter(Hrv.day >= since).all()
